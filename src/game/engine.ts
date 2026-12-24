@@ -65,12 +65,33 @@ export function showcase(canvas:HTMLCanvasElement,index:number){
   rig.pose({p:new T.Vector3(),v:new T.Vector3(),hp:1,max:1,flash:0,stride:0,kick:0,face:Math.PI},0,0,0,0,true)
   const initial=[.503,.549,.541][index]
   let yaw=initial
+  // Fit the actual silhouette, including the muzzle and the nearer foot.
+  // The hangar pose is static so world-space samples need collecting only once.
+  rig.root.updateMatrixWorld(true)
+  const points:number[]=[]
+  const v=new T.Vector3()
+  rig.root.traverse(part=>{
+    if(!(part instanceof T.Mesh)||!part.visible||part.parent?.visible===false)return
+    const positions=part.geometry.getAttribute('position')
+    for(let i=0;i<positions.count;i++){
+      v.fromBufferAttribute(positions,i).applyMatrix4(part.matrixWorld)
+      points.push(v.x,v.y,v.z)
+    }
+  })
   const render=()=>{
-    const distance=Math.max(index===2?10.66:9.63,(index===1?15.1:13.95)/camera.aspect)
-    const offset=index===0?.18:.41
-    camera.position.set(Math.sin(yaw)*distance,-.054,Math.cos(yaw)*distance)
-    camera.lookAt(0,index===2?.453:.132,0)
-    camera.translateX(offset)
+    const sin=Math.sin(yaw),cos=Math.cos(yaw)
+    const ySlope=Math.tan(T.MathUtils.degToRad(camera.fov*.5))*.91,xSlope=ySlope*camera.aspect
+    let left=Infinity,bottom=Infinity,right=-Infinity,top=-Infinity
+    for(let i=0;i<points.length;i+=3){
+      const x=points[i]*cos-points[i+2]*sin,y=points[i+1],z=points[i]*sin+points[i+2]*cos
+      left=Math.min(left,x-z*xSlope)
+      right=Math.max(right,x+z*xSlope)
+      bottom=Math.min(bottom,y-z*ySlope)
+      top=Math.max(top,y+z*ySlope)
+    }
+    const distance=Math.max((right-left)/(2*xSlope),(top-bottom)/(2*ySlope))
+    camera.rotation.set(0,yaw,0)
+    camera.position.set((right+left)*.5,(top+bottom)*.5,distance).applyQuaternion(camera.quaternion)
     renderer.render(scene,camera)
   }
   const observer=new ResizeObserver(()=>{resize(canvas,camera,renderer);render()})
@@ -86,15 +107,15 @@ export function showcase(canvas:HTMLCanvasElement,index:number){
 
 export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onState:(s:Status)=>void){
   const renderer=createRenderer(canvas)
-  const {scene,updateField,obstacles}=arena(setup.stage)
+  const {scene,updateField,obstacles,sky}=arena(setup.stage)
   const camera=new T.PerspectiveCamera(53,1,.15,545)
   const game=new Match(setup)
   const me=newRig(scene,setup.player,setup.stage===0)
   const rivals=game.foes.map(({id})=>newRig(scene,id+3,setup.stage===0))
   let cockpit=setup.cockpit
-  let cinematic:ReturnType<typeof sortie>|null=sortie(scene,camera,me.root,setup)
+  let cinematic:ReturnType<typeof sortie>|null=sortie(scene,camera,me.root,setup,sky)
   let introAge=0,lesson=0
-  const ignition=setup.launch?1.79:1.34, takeOff=setup.launch?2.1:1.62
+  const ignition=setup.launch?.37:1.34, takeOff=setup.launch?2.54:1.62
   const fx=effects(scene)
   const light=new T.PointLight(0xff6091,0,14)
   scene.add(light)
@@ -144,7 +165,7 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
     const horizontal=Math.hypot(enemyPos.x-playerPos.x,enemyPos.z-playerPos.z)
     const incline=Math.atan2(enemyPos.y-playerPos.y,Math.max(3,horizontal))
     me.pose(player,age,power,0,0,false,clamp((.92-launched)*4,0,1),game.locked?incline:0)
-    const launchVelocity=cinematic&&introAge>ignition?28:0
+    const launchVelocity=cinematic&&introAge>takeOff?28:0
     audioFrame(setup.stage,launchVelocity+Math.hypot(player.v.x,player.v.z),game.special,!game.result&&!paused,player.v.y)
     game.foes.forEach(({fighter,warning,slash},i)=>{
       const rig=rivals[i],p=fighter.p
@@ -270,6 +291,7 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
       const before=introAge
       introAge+=dt
       if(before<ignition&&introAge>=ignition)sound('charge')
+      if(setup.launch&&before<.82&&introAge>=.82)sound('start')
       if(before<takeOff&&introAge>=takeOff)sound('burst')
       if(introAge>=cinematic.duration){
         cinematic.dispose()
@@ -277,7 +299,7 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
       }
     }else if(countdown>0){
       countdown=Math.max(0,countdown-dt)
-      if(!countdown) sound('start')
+      if(!countdown&&!setup.launch) sound('start')
     }else if(game.result){
       ending+=dt
       if(ending>.89) sound(game.result==='win'?'win':'lose')

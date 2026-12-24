@@ -10,7 +10,7 @@ import './game.css'
 
 export default function App(){
   const [screen,show]=useState<'select'|'hangar'|'battle'>('select')
-  const [setup,choose]=useState<Setup>({player:0,cpu:0,stage:0,level:0,launch:0,cockpit:false})
+  const [setup,choose]=useState<Setup>({player:0,cpu:0,stage:0,level:0,launch:1,cockpit:false})
   const [round,next]=useState(0)
   const [mute,setMute]=useState(false)
   function toggle(){audioEnabled(mute);setMute(!mute)}

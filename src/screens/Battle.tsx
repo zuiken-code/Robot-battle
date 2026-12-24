@@ -212,7 +212,7 @@ export function Battle({setup,home,retry,mute,toggle,advance}:Props){
       onPointerMove={look}
       onLostPointerCapture={e=>{if(e.pointerId===drag.current.id){drag.current.id=-1;input.current.looking=false}}}/>
     {s?.intro&&<div className="intro">
-      <div className="intro-copy">
+      <div className="intro-copy" style={{opacity:setup.launch?Math.min(1,Math.max(0,(s.progress-.846)*13)):1}}>
         <small>MISSION 0{setup.stage+1}　/　{mission.en}</small>
         <h2>{mission.title}</h2><p>{mission.order}</p>
       </div>

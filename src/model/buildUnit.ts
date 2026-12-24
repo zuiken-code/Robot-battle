@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { type Unit } from './roster'
+import { pilotModel } from './pilots'
+import { isPilot, type Unit } from './roster'
 import { equipment } from './equipment'
 import { Kit } from './geometry'
 import { finish } from './shading'
@@ -9,6 +10,7 @@ import { addHead } from './heads'
 import { backpack } from './packs'
 
 export function buildUnit(unit:Unit){
+  if(isPilot(unit))return pilotModel(unit.id)
   const root=new T.Group()
   root.name=unit.id
   const kits:Kit[]=[]

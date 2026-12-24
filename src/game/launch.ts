@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { roster } from '../model/roster'
 import { texture } from '../field/sky'
 import { altitude, clamp, randomSequence, type Setup } from './settings'
 
@@ -325,43 +326,305 @@ function pressure(group:T.Group,ship:boolean,space:boolean){
   }
 }
 
-export function sortie(scene:T.Scene,camera:T.PerspectiveCamera,hero:T.Group,setup:Setup){
+// The overhead panel is a real object. Both states are rasterised once at build
+// time for the scene, keeping their light levels independent of the camera cut.
+function board(parent:T.Group,m:Finishes,pilot:number){
+  const unit=roster[pilot]
+  const sign=frame(parent)
+  sign.node.position.set(-1.1,5.98,49.9)
+  sign.plate(m.dark,0,0,0,3.1,2.85,.17)
+  for(const side of both){
+    sign.plate(m.alloy,0,1.421*side,0,3.19,.054,.26)
+    sign.plate(m.alloy,side*1.532,0,0,.063,2.9,.22)
+    sign.plate(m.dark,side*1.276,1.95,0,.105,1.09,.159)
+    sign.plate(m.edge,side*1.28,1.59,0,.212,.29,.227)
+    sign.plate(m.ochre,side*1.28,1.62,.118,.186,.06,.021)
+    sign.plate(m.dark,side*1.75,.105,-.09,.32,1.71,.19)
+    for(let q=0;q<14;q++)sign.plate(m.alloy,side*1.73,.76-q*.097,.018,.24,.036,.064)
+  }
+  sign.bake()
+  const screens=[false,true].map(clear=>{
+    const map=texture(1024,1024,c=>{
+      c.fillStyle='#050a13'
+      c.fillRect(0,0,1024,1024)
+      c.textAlign='center'
+      c.textBaseline='middle'
+      c.font='900 76px Arial'
+      c.fillStyle='#4eff89'
+      c.shadowColor='#16fc80'
+      c.shadowBlur=17
+      c.fillText('LAUNCH CONTROL SYSTEM',512,53,940)
+      c.font='bold 58px monospace'
+      c.fillText(unit.serial+'   //   '+unit.en,512,135,909)
+      c.shadowBlur=0
+      for(let row=0;row<3;row++)for(let side=0;side<2;side++){
+        const x=12+506*side,y=181+280*row
+        const gradient=c.createLinearGradient(0,y,0,y+272)
+        gradient.addColorStop(0,side?'#ffffff':clear?'#59d9ff':'#ff342b')
+        gradient.addColorStop(1,side?'#bac7ce':clear?'#12a1ff':'#ed1414')
+        c.fillStyle=gradient
+        c.beginPath();c.roundRect(x,y,494,272,22);c.fill()
+        c.fillStyle=side?'#171b22':clear?'#031c42':'#460510'
+        c.font='bold 225px Arial'
+        c.fillText(side?'CLEAR':clear?'LAUNCH':'ABORT',x+247,y+149,454)
+      }
+      c.fillStyle='#00061722'
+      for(let y=0;y<1024;y+=5)c.fillRect(0,y,1024,1)
+    })
+    map.anisotropy=4
+    const face=new T.Mesh(new T.PlaneGeometry(2.96,2.69),new T.MeshBasicMaterial({
+      map,color:new T.Color(1.45,1.45,1.45),fog:false
+    }))
+    face.position.z=.095
+    sign.node.add(face)
+    return face
+  })
+  return (t:number)=>{
+    sign.node.visible=t<.79
+    screens[0].visible=t<.37
+    screens[1].visible=t>=.37
+  }
+}
+
+// The carrier uses a separate interior set so the acceleration track can be
+// longer than the exposed section of the catapult visible past the bow.
+function passage(group:T.Group,m:Finishes,pilot:number){
+  const bay=frame(group),box=bay.plate
+  const signal=board(bay.node,m,pilot)
+  const hot=new T.MeshBasicMaterial({color:new T.Color(5.15,1.34,.08),fog:false})
+  const red=new T.MeshBasicMaterial({color:new T.Color(4.87,.09,.023),fog:false})
+  const skylight=new T.MeshBasicMaterial({color:new T.Color(.46,.51,.67)})
+  box(m.dark,0,-.24,18,15,.45,84)
+  box(m.dark,0,8.64,18,15,.42,84)
+  box(m.dark,0,4.3,59.9,16,9,.42)
+  for(const side of both){
+    box(m.dark,side*7.28,4,18,.58,9,84)
+    box(m.dark,side*3.42,.033,18,4.64,.07,84)
+    box(m.edge,side*.92,.041,18,.128,.07,84)
+    box(m.alloy,side*1.53,.069,18,.072,.09,84)
+    box(m.alloy,side*6.04,7.55,18,.53,2.88,84,side*.818)
+    box(m.dark,side*6.26,.61,18,1.12,1.42,84)
+    box(m.alloy,side*6.08,1.37,18,.29,.17,84)
+    box(m.ochre,side*4.29,.078,18,.057,.038,84)
+  }
+  for(let row=0;row<25;row++){
+    const z=57.6-row*3.34
+    box(m.alloy,0,8.34,z,11.86,.15,.139)
+    for(let i=-2;i<=2;i++){
+      box(m.alloy,2.16*i,8.39,z+1.63,2.1,.145,2.87)
+      box(skylight,2.16*i,8.31,z+1.63,1.86,.035,2.49)
+      box(m.dark,2.16*i,8.269,z+1.63,1.39,.05,1.78)
+      box(m.alloy,2.16*i,8.233,z+1.63,1.23,.05,1.57)
+    }
+    for(const side of both){
+      box(m.dark,side*6.86,4.19,z,.52,8.49,.77)
+      box(m.alloy,side*6.58,4.17,z,.12,7.44,.28)
+      box(hot,side*6.49,4.06,z,.068,5.99,.063)
+      box(m.dark,side*6.47,4.18,z,.21,.91,.81)
+      box(m.dark,side*5.87,7.27,z,.55,3.26,.72,side*.73)
+      box(hot,side*5.66,7.03,z,.085,2.39,.094,side*.73)
+      for(const y of [1.82,4.17,6.62]){
+        box(m.alloy,side*6.83,y,z+1.61,.38,.36,2.62)
+        box(red,side*6.61,y,z+1.83,.09,.14,1.31)
+        box(m.dark,side*6.75,y-.86,z+1.61,.37,1.26,2.5)
+      }
+      box(red,side*5.683,.69,z,.11,.123,.69)
+      box(m.ochre,side*4.66,.079,z,.28,.025,.89)
+      box(m.glass,side*1.82,.093,z,.16,.018,.74)
+      box(m.alloy,side*3.22,.079,z,2.23,.021,.082)
+    }
+  }
+  bay.bake()
+  const rails=frame(bay.node)
+  rails.plate(m.dark,0,.136,0,3.65,.19,1.71)
+  for(const s of both){
+    rails.plate(m.alloy,s*.89,.239,0,1.52,.08,1.48)
+    rails.plate(m.ochre,s*1.54,.324,0,.17,.15,1.5)
+    rails.plate(m.red,s*.98,.201,.862,.65,.05,.052)
+  }
+  rails.bake()
+
+  // Articulated service hose. It pays out under tension, snaps free behind
+  // the backpack, then recoils towards the overhead drum.
+  const hose=frame(bay.node)
+  const jacket=new T.MeshStandardMaterial({color:0x22234a,roughness:.37,metalness:.29})
+  const count=38
+  const cable=new T.InstancedMesh(new T.CylinderGeometry(.115,.115,1,10),jacket,count)
+  const collar=new T.InstancedMesh(new T.CylinderGeometry(.143,.143,.089,10),m.alloy,5)
+  cable.frustumCulled=collar.frustumCulled=false
+  hose.node.add(cable,collar)
+  const knot=new T.Object3D(),up=new T.Vector3(0,1,0),d=new T.Vector3()
+  const line=new T.CubicBezierCurve3()
+  const p=new T.Vector3(),q=new T.Vector3()
+  function tether(t:number,z:number){
+    hose.node.visible=t>1.05&&t<2.36
+    if(!hose.node.visible)return
+    const pull=ramp(t,1.97,2.35)
+    line.v0.set(.56-4*pull,2.91+4.66*pull,z+.92+8.44*pull)
+    line.v1.set(2.6-5*pull,2.42+5.4*pull,z+2.43)
+    line.v2.set(3.57-4*pull,5.68,z+6.93)
+    line.v3.set(4.7,7.7,z+10.7)
+    line.getPoint(0,p)
+    for(let i=0;i<count;i++){
+      line.getPoint((i+1)/count,q)
+      d.subVectors(q,p)
+      knot.position.lerpVectors(p,q,.5)
+      knot.scale.set(1,d.length()+.033,1)
+      knot.quaternion.setFromUnitVectors(up,d.normalize())
+      knot.updateMatrix()
+      cable.setMatrixAt(i,knot.matrix)
+      if(i%8===0){
+        knot.scale.y=1
+        knot.updateMatrix()
+        collar.setMatrixAt(i/8,knot.matrix)
+      }
+      p.copy(q)
+    }
+    cable.instanceMatrix.needsUpdate=collar.instanceMatrix.needsUpdate=true
+  }
+
+  // Short ballistic trails, in the stationary frame of the tracks. Later
+  // sparks inherit the sled velocity and keep flying as the pilot departs.
+  const random=randomSequence(36)
+  const streams=Array.from({length:220},(_,i)=>({
+    side:both[i%2],u:random(),life:.149+.27*random(),dx:random()*4.75-1.24,
+    dy:.63+random()*5.38,dz:1.65+random()*10.92,w:.006+random()*.026
+  }))
+  const embers=new T.InstancedMesh(new T.BoxGeometry(),hot,streams.length)
+  embers.frustumCulled=false
+  bay.node.add(embers)
+  const flash=new T.PointLight(0xff791b,0,7)
+  const rim=new T.PointLight(0xff530f,0,9)
+  const beacon=new T.PointLight(0xff1327,0,8)
+  bay.node.add(flash,rim,beacon)
+  const pad=texture(128,128,c=>{
+    const g=c.createRadialGradient(64,64,0,64,64,64)
+    g.addColorStop(0,'#ffffff');g.addColorStop(.2,'#ffea6390');g.addColorStop(1,'#ff731900')
+    c.fillStyle=g;c.fillRect(0,0,128,128)
+  })
+  const sparks=both.map(s=>{
+    const spark=new T.Sprite(new T.SpriteMaterial({map:pad,color:0xff9b22,depthWrite:false,blending:T.AdditiveBlending}))
+    spark.position.set(s*.95,.222,1)
+    rails.node.add(spark)
+    return spark
+  })
+  return (t:number,z:number)=>{
+    bay.node.visible=t<2.54
+    if(!bay.node.visible)return
+    signal(t)
+    beacon.position.set(-1.27,5.96,50.86)
+    beacon.color.setHex(t<.37?0xff2220:0x53dfff)
+    beacon.intensity=(1-ramp(t,.73,.83))*24
+    rim.position.set(1.37,5.3,z-2)
+    rim.intensity=22+17*Math.sin(2*z)
+    flash.position.set(-.8,.96,z+1.24)
+    flash.intensity=ramp(t,.75,.86)*(12+4*Math.sin(t*84))
+    rails.node.position.z=z
+    tether(t,z)
+    embers.visible=t>.77
+    for(let i=0;i<streams.length;i++){
+      const {side,life,u,dx,dy,dz,w}=streams[i]
+      const a=((u+t/life)%1)*life
+      p.set(side*(.96+dx*a),.192+Math.abs(dy*a-7.84*a*a),z+.86+dz*a)
+      d.set(side*dx,dy-15.68*a,dz)
+      knot.position.copy(p)
+      knot.scale.set(w,w+d.length()*.021,w)
+      knot.quaternion.setFromUnitVectors(up,d.normalize())
+      knot.updateMatrix()
+      embers.setMatrixAt(i,knot.matrix)
+    }
+    embers.instanceMatrix.needsUpdate=true
+    sparks.forEach((spark,i)=>{
+      const jitter=1+.3*Math.sin(i*5+81*t)
+      spark.scale.set(2.21*jitter,1.11*jitter,1)
+      spark.material.opacity=.83+.36*Math.sin(i*13+56*t)
+    })
+  }
+}
+
+// Soft plasma core around the rig's own geometric exhaust. All emitters use
+// their actual world transforms, including when the flight pack unfolds.
+function afterburner(group:T.Group,joints:T.Object3D[]){
+  const map=texture(128,128,c=>{
+    const g=c.createRadialGradient(64,64,0,64,64,64)
+    g.addColorStop(0,'#ffffff');g.addColorStop(.16,'#63daffcc')
+    g.addColorStop(.56,'#2987ff44');g.addColorStop(1,'#1554ff00')
+    c.fillStyle=g;c.fillRect(0,0,128,128)
+  })
+  const nodes=joints.filter(j=>j.name==='exhaust').map(j=>{
+    const tail=Array.from({length:9},()=>{
+      const color=new T.Color(.34,1.27,3.16)
+      const flare=new T.Sprite(new T.SpriteMaterial({map,color,depthWrite:false,blending:T.AdditiveBlending}))
+      group.add(flare)
+      return flare
+    })
+    return {j,tail}
+  })
+  const point=new T.Vector3(),dir=new T.Vector3(),rot=new T.Quaternion()
+  return (t:number,strength:number)=>{
+    for(const {j,tail} of nodes){
+      j.getWorldPosition(point)
+      point.sub(group.position)
+      const plume=j.children[0]||j
+      dir.set(0,0,-1).applyQuaternion(plume.getWorldQuaternion(rot))
+      tail.forEach((f,i)=>{
+        f.visible=strength>.001
+        if(!f.visible)return
+        const q=i/tail.length
+        f.position.copy(point).addScaledVector(dir,.21+q*strength*11.3)
+        f.scale.setScalar((1.66+2.8*q)*(1+.127*Math.sin(t*59+19*q)))
+        f.material.opacity=strength*(1-q)*.74
+      })
+    }
+  }
+}
+
+export function sortie(scene:T.Scene,camera:T.PerspectiveCamera,hero:T.Group,setup:Setup,sky?:T.Object3D){
   const ship=setup.launch===1
-  const duration=ship?4.6:4.05,kick=ship?2.1:1.62
+  const duration=ship?5.55:4.05
   const altitudeY=altitude[setup.stage]
-  const z0=ship?53.2:43.1
-  const y0=ship?altitudeY+7.16:setup.stage===0?.064:altitudeY-9.26
-  const base=new T.Group()
+  const z0=ship?70.7:43.1
+  const y0=ship?altitudeY+34:setup.stage===0?.064:altitudeY-9.26
+  const base=new T.Group(),outside=new T.Group()
   base.position.set(0,y0,z0)
   scene.add(base)
+  base.add(outside)
   const m=paint(ship)
-  const cruiser=ship?carrier(base,m):null
-  const sled=rail(base,m,ship)
-  const vent=pressure(base,ship,setup.stage===2)
+  const cruiser=ship?carrier(outside,m):null
+  const sled=rail(outside,m,ship)
+  const vent=pressure(outside,ship,setup.stage===2)
+  const corridor=ship?passage(base,m,setup.player):null
   const joints:T.Object3D[]=[]
   hero.traverse(node=>{
     if(['hip','knee','ankle','wing','head','torso','shoulder','exhaust'].includes(node.name))joints.push(node)
   })
   const body=hero.children[0]
-  const target=new T.Vector3(),end=new T.Vector3()
+  const head=hero.getObjectByName('head')
+  const plume=ship?afterburner(base,joints):null
+  const key=new T.PointLight(0xd6eeff,0,12)
+  base.add(key)
+  const target=new T.Vector3(),end=new T.Vector3(),face=new T.Vector3()
   const finalAim=new T.Quaternion().setFromEuler(new T.Euler(-.056,.053,0,'YXZ'))
+  const planet=setup.stage===2&&ship?sky:null
+  const yaw=planet?.rotation.y??0
   let disposed=false
   function play(t:number){
     if(disposed)return
-    const clampOff=ramp(t,kick-.69,kick-.125)
-    const thrust=ramp(t,kick-.29,kick+.19)*(1-ramp(t,kick+.95,duration-.14))
-    const fly=ramp(t,kick+(ship?.51:0),kick+(ship?.95:.46))
+    const clampOff=ship?ramp(t,.37,.84):ramp(t,.93,1.495)
+    const thrust=ship?ramp(t,2.32,2.83)*(1-ramp(t,4.44,5.47)):ramp(t,1.33,1.81)*(1-ramp(t,2.57,3.91))
+    const fly=ship?ramp(t,2.33,2.86):ramp(t,1.62,2.08)
     const brace=clampOff*(1-fly)
-    const speed=ship?ramp(t,kick,3.89):ramp(t,kick+.15,3.73)
-    const handoff=ramp(t,duration-.81,duration)
-    const arc=ship?ramp(t,2.89,4.46):ramp(t,kick,3.04)
-    const dz=(20-z0)*speed
-    const dy=lerp(2.826-.138*brace,altitudeY-y0,arc)+
-      (ship?1.36*ramp(t,2.76,3.16)*(1-ramp(t,3.16,4.3)):2.47*ramp(t,kick,2.86)*(1-ramp(t,2.86,duration)))
-    hero.position.set(0,y0+dy,z0+dz)
-    hero.rotation.set(-.148*thrust*fly,Math.PI,(ship?-.19:.11)*thrust*fly,'YXZ')
-    // The combat rig has already solved its flying pose. Hold the joints in
-    // launch restraints and blend them into that pose as the feet leave the deck.
+    const handoff=ramp(t,ship?4.93:3.24,duration)
+    const u=clamp((t-.74)/1.8,0,1)
+    const track=43.8-61.1*(.05*u+1.8*u*u-.85*u*u*u)
+    const coast=1-(1-clamp((t-2.54)/3.01,0,1))**3
+    const dz=ship?lerp(track,20-z0,coast):(20-z0)*ramp(t,1.77,3.73)
+    const dy=ship?lerp(2.821-.144*brace,altitudeY-y0,ramp(t,2.88,5.49))+1.8*ramp(t,2.45,2.94)*(1-ramp(t,2.94,3.8)):
+      lerp(2.826-.138*brace,altitudeY-y0,ramp(t,1.62,3.04))+2.47*ramp(t,1.62,2.86)*(1-ramp(t,2.86,duration))
+    const bank=ship?thrust*(.34-.52*ramp(t,3.33,4.18)):.11*thrust*fly
+    hero.position.set(ship?thrust*2.5:0,y0+dy,z0+dz)
+    hero.rotation.set(ship?thrust*(.41-.36*ramp(t,3.75,4.18)):-.148*thrust*fly,Math.PI,bank,'YXZ')
+    // Preserve the articulation of the selected pilot throughout each cut.
     body.rotation.x=lerp(0,body.rotation.x,fly)
     for(const j of joints){
       if(j.name==='hip')j.rotation.x=lerp(-.065-.313*brace,j.rotation.x,fly)
@@ -370,35 +633,69 @@ export function sortie(scene:T.Scene,camera:T.PerspectiveCamera,hero:T.Group,set
       if(j.name==='torso')j.rotation.x=lerp(-.035+.18*brace,j.rotation.x,fly)
       if(j.name==='head')j.rotation.x+=.181*(1-ramp(t,.21,.91))-.14*thrust
       if(j.name==='wing'){
-        j.rotation.y+=(1-clampOff)*.53
-        j.rotation.z+=.285*thrust
+        const side=Math.sign(j.position.x)
+        j.rotation.y+=side*(ship?.37*(1-fly):.41*(1-clampOff))
+        j.rotation.z+=side*.245*thrust
       }
       if(j.name==='shoulder')j.rotation.x*=.4+.6*fly
       if(j.name==='exhaust'){
-        const plume=j.children[0]
-        if(plume){
-          plume.scale.z*=.18+fly*.82+thrust*2.32
-          plume.rotation.x=lerp(ship?-.24:-1.13,plume.rotation.x,fly)
+        const jet=j.children[0]
+        if(jet){
+          jet.scale.z*=.18+fly*.82+thrust*(ship?6.4:2.32)
+          jet.rotation.x=ship?lerp(-.18,jet.rotation.x,1-thrust):lerp(-1.13,jet.rotation.x,fly)
         }
       }
     }
+    outside.visible=!ship||t>=2.54
+    corridor?.(t,track)
     cruiser?.(t)
     sled(t,dz)
     vent(t,dz,dy-2.8)
+    plume?.(t,thrust)
+    key.position.set(-2.7,dy+3.11,dz-3.87)
+    key.intensity=ship?ramp(t,2.45,2.87)*67*(1-ramp(t,4.81,5.39)):0
 
     const cam=camera.position
     let roll=0
-    if(ship&&t<1.94){
-      const u=ramp(t,-.5,2.19)
-      cam.set(lerp(2.72,.58,u),y0+lerp(3.11,2.35,u),z0+lerp(9.26,7.01,u))
-      target.set(-.41,y0+3.32,z0-.79)
-      camera.fov=lerp(49,61,u)
-    }else if(ship&&t<3.46){
-      const u=ramp(t,1.68,3.53)
-      cam.set(lerp(18.71,8.57,u),y0+lerp(7.26,1.14,u),z0-lerp(38.21,35.1,u))
-      target.set(0,y0+lerp(4.13,dy,u),z0+lerp(-5.3,dz,u))
-      camera.fov=lerp(42,58,u)
-      roll=-.047*u
+    if(planet)planet.rotation.y=yaw+(t>=2.54&&t<4.89?3.53-.68*ramp(t,3.68,4.65):0)
+    if(ship&&t<.79){
+      // Upward, canted view of the suspended clearance lamps.
+      const a=ramp(t,-.63,1.21)
+      cam.set(-3.36+.54*a,y0+3.98+.13*a,z0+53.14-.38*a)
+      target.set(-.89,y0+6.09,z0+49.9)
+      camera.fov=53.8
+      roll=.035
+    }else if(ship&&t<1.08){
+      // The camera tracks the launch shoe for only a few frames.
+      const a=ramp(t,.74,1.16)
+      cam.set(-2.49-a,y0+.47+.03*a,z0+dz+.53+a*1.94)
+      target.set(-.83,y0+.81,z0+dz+.42)
+      camera.fov=58
+      roll=-.058
+    }else if(ship&&t<2.54){
+      const a=ramp(t,1.05,2.81)
+      cam.set(-.83+2.05*a,y0+.48+.59*a,z0+dz+5.76+13.1*a)
+      target.set(.34,y0+3.04+.84*a,z0+dz-1.08)
+      camera.fov=54+6.7*a
+      roll=-.079*(1-a)
+    }else if(ship&&t<4.89){
+      // Follow the carrier launch past the bow, then punch in on the pilot.
+      const orbit=ramp(t,2.46,3.94)
+      const approach=ramp(t,3.61,4.19)
+      const retreat=ramp(t,4.25,4.93)
+      const focus=approach*(1-retreat)
+      if(head)head.getWorldPosition(face)
+      else face.copy(hero.position)
+      target.copy(hero.position)
+      target.y+=.22
+      target.z+=1.12*(1-orbit)
+      target.lerp(face,focus*.93)
+      cam.set(lerp(-11.83,-6.12,orbit)+4.83*approach+4.02*retreat,
+        lerp(6.41,2.44,orbit)-2.37*approach+2.01*retreat,
+        lerp(-15.17,-6.42,orbit)+2.73*approach-6.26*retreat)
+      cam.add(target)
+      camera.fov=lerp(44,39,orbit)-5.5*focus+8*retreat
+      roll=.19-.29*orbit+.19*retreat
     }else if(!ship&&t<1.61){
       const u=ramp(t,-.15,1.89),theta=.49+.83*u
       const radius=lerp(4.54,9.01,u)
@@ -406,17 +703,18 @@ export function sortie(scene:T.Scene,camera:T.PerspectiveCamera,hero:T.Group,set
       target.set(0,y0+lerp(4.12,2.31,u),z0)
       camera.fov=lerp(30,46,u)
     }else{
-      const follow=ramp(t,ship?3.46:1.61,duration)
-      cam.set(lerp(ship?4.21:-5.44,3.76,follow),
-        hero.position.y+lerp(ship?2.02:-1.72,2.55,follow),
+      const follow=ramp(t,ship?4.89:1.61,duration)
+      cam.set(lerp(ship?5.27:-5.44,3.76,follow),
+        hero.position.y+lerp(ship?1.91:-1.72,2.55,follow),
         hero.position.z+lerp(ship?7.23:8.71,12.4,follow))
       target.set(0,hero.position.y+.17,hero.position.z-.38)
       camera.fov=53+thrust*9
       roll=.048*thrust
     }
     camera.fov+=Math.max(0,1.6-camera.aspect)*16*(1-handoff)
-    cam.x+=thrust*.039*Math.sin(78*t)
-    cam.y+=thrust*.033*Math.sin(63*t)
+    const shake=ship?(.036*ramp(t,.76,.91)*(1-ramp(t,1.16,2.11))+.019*thrust):.039*thrust
+    cam.x+=shake*Math.sin(78*t)
+    cam.y+=shake*Math.sin(63*t)
     camera.lookAt(target)
     camera.rotateZ(roll)
     if(handoff){
@@ -427,8 +725,10 @@ export function sortie(scene:T.Scene,camera:T.PerspectiveCamera,hero:T.Group,set
     }
     camera.updateProjectionMatrix()
   }
+
   function dispose(){
     if(disposed)return
+    if(planet)planet.rotation.y=yaw
     disposed=true
     base.removeFromParent()
     const maps=new Set<T.Texture>()

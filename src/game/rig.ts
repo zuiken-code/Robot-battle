@@ -52,8 +52,11 @@ function propulsion(mount:T.Object3D,map:T.Texture,blue:boolean){
 
 export function newRig(scene:T.Scene,index:number,ground:boolean){
   const body=buildUnit(roster[index])
-  let coating:T.MeshStandardMaterial|undefined
-  body.traverse(o=>{if(o instanceof T.Mesh)coating=o.material})
+  const pilot=index<3
+  const coatings=new Set<T.MeshStandardMaterial>()
+  body.traverse(o=>{
+    if(o instanceof T.Mesh&&o.material.emissive?.getHex()===0)coatings.add(o.material)
+  })
   body.position.y=-2.55
   body.scale.multiplyScalar(.813)
   const root=new T.Group()
@@ -81,7 +84,7 @@ export function newRig(scene:T.Scene,index:number,ground:boolean){
   const jets=parts('exhaust').map(o=>propulsion(o,glow,index<3))
   for(const optic of parts('optic')){
     const halo=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,depthWrite:false,blending:T.AdditiveBlending,color:roster[index].optic}))
-    halo.position.z=.046;halo.scale.set(.551,.215,1)
+    halo.position.z=.046;halo.scale.set(pilot?.335:.551,pilot?.139:.215,1)
     optic.add(halo)
   }
   function pose(f:Fighter,t:number,power:number,slashing:number,warning:number,preview=false,launch=0,aim=0){
@@ -107,19 +110,28 @@ export function newRig(scene:T.Scene,index:number,ground:boolean){
       hips[i].rotation.z=preview?0:.052*pace
       knees[i].rotation.x=preview?0:grounded?rise+.226*pace:.508-.164*dir+.053*step+.13*dive
       feet[i].rotation.x=preview?0:grounded?-rise*.73:.289+.124*pace
-      wings[i].rotation.z=(index===0?.42:index===1?.187:.558)*power+.014*Math.sin(t*2.2)
-      wings[i].rotation.y=(preview?.367:.45)+pace*.22-power*.233+dive*.331
+      if(pilot){
+        wings[i].rotation.z=dir*((index===0?.34:index===1?.19:.48)*power+.012*Math.sin(t*2.2))
+        wings[i].rotation.y=dir*(preview?0:pace*.172-power*.14+dive*.26)
+      }else{
+        wings[i].rotation.z=.014*Math.sin(t*2.2)
+        wings[i].rotation.y=(preview?.367:.45)+pace*.22+dive*.331
+      }
       if(cannons[i])cannons[i].rotation.x=1.52*power
       if(hatches[i])hatches[i].rotation.x=-1.155*launch
-      if(!preview){
+      if(pilot&&!preview){
+        hands[i].rotation.x=i===0?-.318-f.kick*.43:.115+step*.096
+        hands[i].rotation.z=dir*(.056+power*.063)
+        elbows[i].rotation.x=i===0?-.329:-.182
+      }else if(!preview){
         hands[i].rotation.x=i===0?(gun?-.654-f.kick*.36:-.209-slashing*3.24-warning*.72):.197+step*.18
         hands[i].rotation.z=.158+power*.169
         elbows[i].rotation.x=i===0?-.433:-.345
       }
     }
-    if(gun&&!preview)gun.rotation.x=1.086-aim*.542-body.rotation.x*.26
+    if(gun&&!preview)gun.rotation.x=(pilot?-.219:1.086)-aim*.542-body.rotation.x*.26
     jets.forEach((animate,i)=>animate(t,Math.min(1.44,(grounded?.072:.316)+pace*.787+power*.512+.38*Math.abs(up)),lateral*.032*(i?1:-1),preview,f.v.y))
-    coating?.emissive.setRGB(f.flash*1.543,f.flash*.324,f.flash*.127)
+    for(const coating of coatings)coating.emissive.setRGB(f.flash*1.543,f.flash*.324,f.flash*.127)
     shadow.visible=ground&&root.visible&&f.p.y<8.5
     shadow.material.opacity=.87*clamp((8.5-f.p.y)/6,0,1)
     shadow.position.set(f.p.x,.034,f.p.z)

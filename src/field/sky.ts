@@ -199,7 +199,7 @@ export function addSky(scene:T.Scene,stage:number){
   const clock={value:0}
   const uniforms={age:clock,sunDir:{value:sunrise},field:{value:seedMap()},openSky:{value:stage}}
   const sky=new T.Mesh(new T.SphereGeometry(447,48,32),new T.ShaderMaterial({
-    uniforms,vertexShader,fragmentShader:common+(stage===2?cosmos:dawn)+output,
+    uniforms,vertexShader:vertexShader.replace('vPos=w.xyz-cameraPosition;', 'vPos=position;'),fragmentShader:common+(stage===2?cosmos:dawn)+output,
     side:T.BackSide,depthWrite:false
   }))
   sky.renderOrder=3
