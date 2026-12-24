@@ -53,7 +53,7 @@ export function effects(scene:T.Scene){
   const fx=plumes(scene)
   const rockets=new T.InstancedMesh(missileBody(),new T.MeshStandardMaterial({
     vertexColors:true,metalness:.64,roughness:.34
-  }),6)
+  }),16)
   const metal=new T.InstancedMesh(new T.DodecahedronGeometry(1),new T.MeshStandardMaterial({
     color:0x465565,roughness:.57,metalness:.64,flatShading:true
   }),128)
@@ -135,7 +135,7 @@ export function effects(scene:T.Scene){
     const tip=b.copy(nozzle).addScaledVector(dir,-.82-random()*.53)
     fx.line(tip,nozzle,.081,0xff751f,1.37,true)
     fx.glow(nozzle,.39,0xffd093,2.81)
-    fx.glow(nozzle,1.12,0xff6c0a,.92)
+    fx.glow(nozzle,shot.cpu?1.73:1.12,shot.cpu?0xff2222:0xff6c0a,.92)
     fx.glow(nozzle,.05,0xff8845,.93,18)
     if(rockets.count===1){
       motorLight.position.copy(nozzle)
@@ -154,7 +154,7 @@ export function effects(scene:T.Scene){
     trails.set(shot,previous)
   }
 
-  function drawShots(game:Match,muzzle:V,enemyMuzzle:V){
+  function drawShots(game:Match,muzzle:V,muzzles:V[],cockpit=false){
     motorLight.intensity=0
     for(const s of game.shots){
       if(s.rocket){drawRocket(s);continue}
@@ -169,8 +169,10 @@ export function effects(scene:T.Scene){
       const sustained=game.beams.length===1
       const w=width*(sustained?.41:.355)*(1+.045*Math.sin(game.time*92))
       fx.line(from,to,w,color,sustained?.94:.61)
-      fx.glow(from,w*4.1+.55,color,1.61)
-      fx.glow(from,.055+w*.26,color,.93,19)
+      if(!cockpit){
+        fx.glow(from,w*4.1+.55,color,1.61)
+        fx.glow(from,.055+w*.26,color,.93,19)
+      }
       // A travelling ionisation pulse inside a sustained beam.
       const u=(game.time*2.21)%1
       fx.line(a.lerpVectors(from,to,u*.81),b.lerpVectors(from,to,u*.81+.126),w*1.37,color,.29,true)
@@ -179,11 +181,15 @@ export function effects(scene:T.Scene){
       fx.glow(muzzle,1.45,game.pilot.beam,game.player.kick*20)
       fx.glow(muzzle,.111,game.pilot.beam,game.player.kick*12,24)
     }
-    if(game.cpu.kick>.059)fx.glow(enemyMuzzle,1.83,0xff6827,game.cpu.kick*17.2)
-    if(game.warning>0){
-      fx.glow(enemyMuzzle,1.61+.22*Math.sin(game.time*32),0xff5124,2.43)
-      fx.glow(enemyMuzzle,.082,0xff6030,1.75,19)
-    }
+    game.foes.forEach(({fighter,warning},i)=>{
+      if(!fighter.hp)return
+      const m=muzzles[i]
+      if(fighter.kick>.059)fx.glow(m,1.83,0xff6827,fighter.kick*17.2)
+      if(warning>0){
+        fx.glow(m,1.61+.22*Math.sin(game.time*32),0xff5124,2.43)
+        fx.glow(m,.082,0xff6030,1.75,19)
+      }
+    })
     if(game.special>0&&!game.beams.length){
       const src=game.player.p
       const tint=game.pilot.beam
@@ -196,8 +202,9 @@ export function effects(scene:T.Scene){
       }
       fx.glow(src,2.78,tint,.36)
     }
-    if(game.slash>0){
-      const centre=game.cpu.p,angle=game.cpu.face+game.slash*4.51
+    for(const {fighter,slash} of game.foes){
+      if(!slash)continue
+      const centre=fighter.p,angle=fighter.face+slash*4.51
       const point=(out:V,t:number)=>out.set(4.66*Math.sin(t),Math.sin(t-angle)*1.8,-4.66*Math.cos(t)).add(centre)
       for(let i=0;i<29;i++){
         const t=angle-1.85+i*.082
@@ -272,11 +279,11 @@ export function effects(scene:T.Scene){
     }
   }
 
-  function draw(game:Match,dt:number,muzzle:V,enemyMuzzle:V){
+  function draw(game:Match,dt:number,muzzle:V,muzzles:V[],cockpit=false){
     fx.begin()
     rockets.count=metal.count=0
     drawParticles(dt,game.setup.stage)
-    drawShots(game,muzzle,enemyMuzzle)
+    drawShots(game,muzzle,muzzles,cockpit)
     if(rockets.count)rockets.instanceMatrix.needsUpdate=true
     if(metal.count)metal.instanceMatrix.needsUpdate=true
     fx.finish()

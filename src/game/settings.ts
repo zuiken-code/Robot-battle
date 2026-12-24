@@ -8,9 +8,9 @@ export const pilots=[
 ] as const
 
 export const enemies=[
-  {role:'重装型',hp:2290,weapon:'3連射'},
-  {role:'狙撃型',hp:2070,weapon:'狙撃'},
-  {role:'近接型',hp:2180,weapon:'突進斬り'}
+  {role:'重装型',hp:1520,weapon:'3連射'},
+  {role:'狙撃型',hp:1260,weapon:'狙撃'},
+  {role:'近接型',hp:2630,weapon:'突進斬り'}
 ] as const
 
 export const difficulties=[
@@ -25,9 +25,9 @@ export const stages=[
   {name:'宇宙',en:'SPACE',hint:'慣性を利用して旋回'},
 ] as const
 
-export interface Setup {player:number; cpu:number; stage:number; level:number}
+export interface Setup {player:number; cpu:number; stage:number; level:number; launch:0|1; cockpit:boolean}
 export type Outcome='win'|'lose'|'draw'
-export const limit=90
+export const limit=150
 export const radius=56
 // World-space height of the centre of each machine, including foot clearance.
 export const altitude=[9,21,0]

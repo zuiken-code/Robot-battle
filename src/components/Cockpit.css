@@ -1,0 +1,45 @@
+.flight-deck,.flight-deck>svg,.flight-deck::before,.flight-deck::after{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+}
+.flight-deck{
+  isolation:isolate;
+  overflow:hidden;
+  color:#d0eaff;
+  background:radial-gradient(ellipse 70% 76% at 50% 48%,transparent 59%,#01122d22 82%,#03101f59);
+}
+.flight-deck::before,.flight-deck::after{content:""}
+.flight-deck::before{
+  background:
+    linear-gradient(117deg,#a7cfff19,transparent 18% 78%,#a5d8ff11 92%,transparent),
+    linear-gradient(180deg,#448eff10,transparent 28% 85%,#90bdff0d);
+  box-shadow:inset 0 0 2.7dvh #162f5366;
+}
+.flight-deck::after{
+  opacity:var(--deck-damage);
+  background:radial-gradient(ellipse 66% 68%,transparent 55%,#ff4628c0);
+}
+.flight-deck>svg{display:block}
+.flight-deck .deck-metal{filter:drop-shadow(0 -1px 2px #09152966)}
+.flight-deck .deck-instruments{
+  font-family:Consolas,"SFMono-Regular",Menlo,monospace;
+  font-weight:600;
+  text-anchor:middle;
+  font-variant-numeric:tabular-nums;
+}
+.flight-deck .deck-glow{
+  font-weight:500;
+  filter:drop-shadow(0 1px 2px #041735ec) drop-shadow(0 0 4px #1366abe6);
+}
+.flight-deck text{
+  paint-order:stroke fill;
+  stroke:#05133391;
+  stroke-width:2.2px;
+}
+.battle .flight-deck ~ .speed-tape,
+.battle .flight-deck ~ .alt-readout,
+.battle .flight-deck ~ .track-mode,
+.battle .flight-deck ~ .power{display:none}

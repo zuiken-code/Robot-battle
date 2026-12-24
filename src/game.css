@@ -42,9 +42,6 @@
 .row-stage .choices button{align-items:flex-end}
 .row-stage img{height:100%}
 .row-stage span{width:100%;padding:18px 0 8px;text-shadow:0 1px 3px #000;background:linear-gradient(transparent,#08111fe6);z-index:-1}
-.row-level .choices button{background:#202d41}
-.row-level .choices button[aria-pressed=true]{color:#ff995b;background:#402a29}
-.row-level .choices button:after{display:none}
 .launch{gap:13px;letter-spacing:.14em;color:#fff;background:linear-gradient(110deg,#f54a1e,#ff7529);border-radius:5px;box-shadow:0 6px 19px #e249101f,inset 0 1px #ffbc8d80;font-size:clamp(16px,1.44vw,26px);font-weight:850}
 .launch svg{stroke-width:2.6}
 .launch:active,.choices button:active,.dialog-actions button:active{transform:scale(.977)}
@@ -224,7 +221,6 @@
 .sortie .choices button{border-radius:2px;border-color:#7d9bb85c;background:linear-gradient(135deg,#0e1825,#344963)}
 .sortie .choices button[aria-pressed=true]{border-color:#ffb576;box-shadow:inset 0 0 0 1px #ffc78e;background:linear-gradient(120deg,#482b22,#8f4b2a)}
 .sortie .choices button[aria-pressed=true]:after{border-right-color:#ffb576}
-.sortie .row-level button[aria-pressed=true]{color:#ffd2a0;background:#382a27}
 .sortie .row-name strong:before{background:#91d2f6;width:3px}
 .sortie .row-name span{color:#b6c8de}
 .sortie .launch,.battle .launch{background:linear-gradient(115deg,#ca4b1b,#eb7839);border-radius:2px}
@@ -290,17 +286,6 @@
 @media(max-height:320px){.battle .track-mode,.battle .speed-tape{display:none}.battle .warning,.battle .tech{top:21%}.battle .salvo-key b{font-size:10px}}
 
 /* Independent lift controls and vertical telemetry */
-.lift-pad{position:absolute;display:grid;gap:clamp(7px,2.7dvh,17px);left:calc(var(--safe-l) + 2.95vw + var(--stick));bottom:var(--safe-b);touch-action:none}
-.lift-pad button{
-  width:clamp(53px,13dvh,94px);height:clamp(41px,11dvh,80px);
-  border:1px solid #b8e9ff95;background:linear-gradient(155deg,#0f253bad,#10283ed4);
-  color:#e5f9ff;box-shadow:inset 0 0 12px #42baff26,0 1px 8px #0617283d;
-  border-radius:7px;flex-direction:column;gap:2px;font-size:clamp(10px,2.02dvh,15px);
-}
-.lift-pad .dive{flex-direction:column-reverse}
-.lift-pad svg{width:42%;height:35%;color:#a1deff;pointer-events:none}
-.lift-pad .dive svg{transform:rotate(180deg)}
-.lift-pad button:active{background:#157cb5ed;box-shadow:0 0 16px #2ed0ff91}
 .battle .alt-readout{position:absolute;pointer-events:none;top:28%;right:var(--safe-r);
   display:flex;gap:9px;align-items:center;text-align:right;font:700 1em var(--mono);
   text-shadow:0 1px 4px #000,0 1px 2px #000;background:linear-gradient(-90deg,#0816239c,transparent);
@@ -317,13 +302,93 @@
 .battle .track-mode{top:26%;left:var(--safe-l);right:auto;border-right:0;border-left:2px solid #80deff}
 .battle .speed-tape{top:34%}
 @media(max-height:365px){
-  .lift-pad{gap:5px}
-  .lift-pad button{height:39px;width:49px}
   .battle .alt-readout{top:24%}
   .battle .speed-tape{top:33%}
   .battle .track-mode{display:none}
 }
 @media(max-width:635px) and (orientation:landscape){
-  .lift-pad{left:calc(var(--safe-l) + 3vw + var(--stick))}
   .battle{--stick:77px;--btn:65px}
+}
+
+
+/* Campaign briefing and launch configuration */
+.sortie .selects{grid-template-rows:minmax(0,1.28fr) minmax(0,1.12fr) auto minmax(0,.76fr) minmax(42px,.59fr);gap:clamp(8px,2.2dvh,23px)}
+.config{min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,1.6vw,28px)}
+.config .choices{grid-template-columns:1fr 1fr;gap:3px}
+.config .choices button{background:#122030}
+.config .choices button[aria-pressed=true]{color:#ffd1a8;background:#46302b}
+.config .choices button:after{display:none}
+.brief{padding-left:1em;border-left:1px solid #7ec4e68c}
+.brief b{font-size:clamp(13px,1.1vw,20px);color:#ffbc86;letter-spacing:.07em}
+.brief p{font-size:clamp(12px,.98vw,16px);line-height:1.6;color:#c2d2e4;margin:.42em 0 0;min-height:3.2em}
+.sortie .row-stage small{background:#0d192d99;color:white;padding:.14em .43em}
+.sortie .row-stage span{background:linear-gradient(transparent,#060f1fee 88%)}
+@media (max-height:650px),(orientation:portrait){
+ .sortie .selects{grid-template-rows:minmax(0,1.16fr) minmax(0,1fr) auto minmax(45px,.72fr) minmax(35px,.55fr);gap:clamp(5px,1.75dvh,10px)}
+ .brief{line-height:1.1;padding-left:9px}
+ .brief b{font-size:12px}
+ .brief p{font-size:11px;line-height:1.4;min-height:2.8em;margin:.3em 0 0}
+}
+@media (max-height:356px) and (orientation:landscape){
+ .sortie .selects{grid-template-rows:1.14fr 1fr auto minmax(40px,.75fr) minmax(33px,.52fr);gap:4px}
+ .brief p{display:none}
+ .brief b{font-size:10px}
+ .sortie .row-stage small{top:0;left:0}
+}
+/* Launch sequence */
+.intro{position:absolute;inset:0;background:linear-gradient(transparent 61%,#020c1d70 80%,#020915ed);color:#f3faff}
+.intro-copy{position:absolute;left:calc(var(--safe-l) + 1.5vw);bottom:calc(var(--safe-b) + 2.4dvh);max-width:69%;text-shadow:0 2px 8px #051324}
+.intro small{font:700 1.08em var(--mono);letter-spacing:.19em;color:#ffe1bc}
+.intro h2{font-size:clamp(19px,4.9dvh,46px);letter-spacing:.15em;line-height:1.3;margin:.31em 0}
+.intro-copy p{margin:0;font-weight:600;font-size:1.06em;letter-spacing:.052em}
+.intro .skip{position:absolute;bottom:calc(var(--safe-b) + 2dvh);right:var(--safe-r);padding:.75em .98em .75em 1.5em;border:1px solid #c0e5ff8c;color:#e8f7ff;background:#112234ab;letter-spacing:.12em;gap:.4em}
+.intro-progress{height:3px;background:#ff994b;position:absolute;bottom:0;left:0;box-shadow:0 0 13px #ff884e}
+/* Four axes share a circular layout with the rifle at its centre. */
+.battle{--pad:clamp(140px,min(47dvh,26vw),300px)}
+.battle .weapons{height:var(--pad);width:var(--pad);right:var(--safe-r);bottom:var(--safe-b)}
+.battle .weapons .thruster{position:absolute;display:grid;place-items:center;background:linear-gradient(165deg,#294860bc,#091c31c9);color:#cdf7ff;width:29%;height:29%;border:1.5px solid #b6e5ffcf;box-shadow:inset 0 0 12px #76bcff33,0 0 0 2px #0b234044}
+.weapons .thruster svg{width:58%;height:48%;stroke-width:2.5;filter:drop-shadow(0 0 4px #8feaff);pointer-events:none}
+.weapons .ascend{top:0;left:35.5%}
+.weapons .dive{bottom:0;left:35.5%}
+.weapons .boostLeft{top:35.5%;left:0}
+.weapons .boostRight{top:35.5%;right:0}
+.weapons .dive svg{transform:rotate(180deg)}
+.weapons .boostRight svg{transform:rotate(90deg)}
+.weapons .boostLeft svg{transform:rotate(-90deg)}
+.battle .weapons.recover .thruster{color:#87a7bd;border-color:#aacfe567}
+.battle .weapons.evade .thruster{color:#fff2c5;background:#de4e16c9;border-color:#fff;box-shadow:0 0 13px #ff643d}
+.battle .weapons .thruster:active{color:#fff;transform:scale(.94);background:#159adcec;box-shadow:0 0 16px #66ddff}
+.battle .beam-key{bottom:32.5%;right:32.5%;width:35%;height:35%;background:radial-gradient(ellipse at 45% 16%,#2887b9ee,#142942eb 80%);border:1px solid #adf4ff}
+.battle .beam-key b{font-size:clamp(10px,2.25dvh,16px)}
+.cooldown{position:absolute;inset:30.65%;background:conic-gradient(#a3efff var(--fuel),#1a293ddd 0);mask:radial-gradient(transparent 64%,black 65%);border-radius:50%}
+.battle .weapons .lock-key{width:24%;bottom:71%;right:3%;border-color:#bcf2ff9e}
+.battle .weapons .salvo-key{width:33%;bottom:69%;right:76%}
+.battle .weapons .sp-key{width:34%;bottom:-1%;right:76%}
+.battle .weapons .salvo-key b,.battle .weapons .sp-key span{font-size:clamp(9px,2.55dvh,15px);white-space:nowrap}
+.view-key{position:absolute;left:var(--safe-l);top:15%;padding:.54em .85em;gap:7px;background:#0c1e32be;border:1px solid #9ee7ff8c;color:#dbf8ff;border-radius:3px;min-height:33px}
+.view-key svg{width:1.72em;height:1.3em}
+.contact{position:absolute;pointer-events:none;transform:translate(-50%,-50%) rotate(45deg);border:1px solid #ffc9a9;box-shadow:0 0 2px #471a04;width:1em;aspect-ratio:1}
+.contact.danger{border:2px solid #ff694f;box-shadow:0 0 9px #ff5526}
+.battle .warning,.battle .tech,.lesson{top:17%;line-height:1.5;font-size:clamp(11px,1.9dvh,18px)}
+.battle .tech.under{top:25%}
+.battle .warning.success{background:#0c6669e6;border-color:#b4ffff}
+.lesson{position:absolute;pointer-events:none;text-shadow:0 1px 4px #102b4c;white-space:nowrap;background:linear-gradient(95deg,#0e2239e8,#07152cb5);font-weight:600;padding:.4em 1.25em .4em .82em;left:50%;transform:translateX(-50%);border-left:2px solid #a0eaff}
+.lesson b{margin-right:1em;color:#bceeff;font-weight:700;letter-spacing:.1em}
+.flight-deck~.lesson,.flight-deck~.tech,.flight-deck~.warning{top:22.6%}
+.flight-deck~.tech.under{top:30%}
+@media(max-height:445px){
+ .view-key{font-size:10px;top:16%}
+ .battle .track-mode{top:27%}
+ .battle .speed-tape{top:36%}
+ .battle .lesson,.battle .warning,.battle .tech{top:18%}
+ .battle .tech.under{top:26%}
+ .flight-deck~.lesson,.flight-deck~.tech,.flight-deck~.warning{top:22.6%}
+ .flight-deck~.tech.under{top:30.2%}
+}
+@media(max-height:356px){
+ .view-key{top:19%;padding:.41em .73em}
+ .battle .track-mode{display:none}
+ .battle .speed-tape{top:32%}
+ .battle .lesson,.battle .warning,.battle .tech{font-size:10px;top:22%}
+ .battle .tech.under{top:31%}
 }

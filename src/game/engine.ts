@@ -7,8 +7,12 @@ import { clamp, limit, radius, wrap, flightBounds, type Outcome, type Setup } fr
 import { audioFrame, sound } from './sound'
 import { optics,reflections } from './optics'
 import { missileReload } from './match'
+import { sortie } from './launch'
 
 export interface Status {
+  heading:number;cockpit:boolean;intro:boolean;progress:number;lesson:number
+  id:number;enemyMax:number;remaining:number;count:number;contacts:{id:number;x:number;y:number;alert:boolean}[]
+  boostWait:number;boost:number;incoming:number;evaded:number
   alt:number;vertical:number;heightRatio:number;ceiling:boolean;grounded:boolean
   missile:number;speed:number;hp:number;enemy:number;sp:number;timer:number;elapsed:number;range:number
   charging:boolean;slash:boolean;special:number;locked:boolean;blocked:boolean;boundary:boolean
@@ -86,14 +90,18 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
   const camera=new T.PerspectiveCamera(53,1,.15,545)
   const game=new Match(setup)
   const me=newRig(scene,setup.player,setup.stage===0)
-  const foe=newRig(scene,setup.cpu+3,setup.stage===0)
+  const rivals=game.foes.map(({id})=>newRig(scene,id+3,setup.stage===0))
+  let cockpit=setup.cockpit
+  let cinematic:ReturnType<typeof sortie>|null=sortie(scene,camera,me.root,setup)
+  let introAge=0,lesson=0
+  const ignition=setup.launch?1.79:1.34, takeOff=setup.launch?2.1:1.62
   const fx=effects(scene)
   const light=new T.PointLight(0xff6091,0,14)
   scene.add(light)
   let paused=false,frame=0,prev=0,dead=false,lastHud=0
-  let countdown=1.08,ending=0,shake=0,lastHit=0,lastDamage=0,sum=0,combo=0
+  let countdown=.55,ending=0,shake=0,lastHit=0,lastDamage=0,sum=0,combo=0
   const [floor,ceiling]=flightBounds(setup.stage)
-  let close=0,sweep=0,elevation=0
+  let close=0,elevation=0
   const rigBasis=new T.Quaternion(),frameAngles=new T.Euler(0,0,0,'YXZ')
   const targetHeading=new T.Vector3()
   let thrust=0
@@ -103,15 +111,16 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
   resize(canvas,camera,renderer)
   lens.resize()
   const sightline=new T.Ray()
-  const playerPos=game.player.p,enemyPos=game.cpu.p
+  const playerPos=game.player.p
   const projected=new T.Vector3(),offset=new T.Vector3()
-  const muzzle=new T.Vector3(),enemyMuzzle=new T.Vector3()
+  const muzzle=new T.Vector3(),muzzles=rivals.map(()=>new T.Vector3())
   const render=(dt:number,now:number)=>{
     const {player,cpu,range,pilot,time,cameraYaw:yaw}=game
+    const enemyPos=cpu.p
     const flying=setup.stage>0 || player.p.y>floor+.22
     const active=game.special>0
     const power=active?Math.min(1,(pilot.duration-game.special)*3.34,game.special*4.9):0
-    const age=time+ending
+    const age=introAge+time+ending
     shake=Math.max(0,shake-dt*1.28)
     lastHit=Math.max(0,lastHit-dt)
     lastDamage=Math.max(0,lastDamage-dt)
@@ -130,19 +139,23 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
       if(e.kind==='explode') shake=.4
     }
     game.events.length=0
-    me.root.visible=!!player.hp
-    foe.root.visible=!!cpu.hp
+    me.root.visible=!!player.hp&&(!cockpit||!!cinematic)
     const launched=missileReload-game.missileWait
-    const salvo=clamp(1.19-launched,0,1)
     const horizontal=Math.hypot(enemyPos.x-playerPos.x,enemyPos.z-playerPos.z)
     const incline=Math.atan2(enemyPos.y-playerPos.y,Math.max(3,horizontal))
     me.pose(player,age,power,0,0,false,clamp((.92-launched)*4,0,1),game.locked?incline:0)
-    audioFrame(setup.stage,Math.hypot(player.v.x,player.v.z),game.special,!game.result&&!paused,player.v.y)
-    foe.pose(cpu,age,0,game.slash,game.warning,false,0,-incline)
+    const launchVelocity=cinematic&&introAge>ignition?28:0
+    audioFrame(setup.stage,launchVelocity+Math.hypot(player.v.x,player.v.z),game.special,!game.result&&!paused,player.v.y)
+    game.foes.forEach(({fighter,warning,slash},i)=>{
+      const rig=rivals[i],p=fighter.p
+      rig.root.visible=!cinematic&&fighter.hp>0
+      const pitch=Math.atan2(playerPos.y-p.y,Math.max(3,Math.hypot(p.x-playerPos.x,p.z-playerPos.z)))
+      rig.pose(fighter,age,0,slash,warning,false,0,pitch)
+      if(rig.muzzle)rig.muzzle.getWorldPosition(muzzles[i])
+      else muzzles[i].copy(p)
+    })
     me.muzzle?.getWorldPosition(muzzle)
-    if(foe.muzzle) foe.muzzle.getWorldPosition(enemyMuzzle)
-    else enemyMuzzle.copy(enemyPos)
-    fx.draw(game,dt,muzzle,enemyMuzzle)
+    fx.draw(game,dt,muzzle,muzzles,cockpit)
     light.position.copy(playerPos)
     light.position.y+=1
     light.color.setHex(pilot.beam)
@@ -155,20 +168,18 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
     const pitch=clamp(elevation+game.pitch,-1.415,1.415)
     const impulse=clamp(Math.abs(player.v.y)/25,0,1)
     thrust+=(impulse-thrust)*(1-Math.exp(-dt*7))
-    const fov=53+thrust*8.6+Math.min(1,player.v.length()/19)*2
+    const fov=(cockpit?69:53)+thrust*8.6+Math.min(1,player.v.length()/19)*2+game.boost*19
     if(Math.abs(fov-camera.fov)>.035){
       camera.fov=fov
       camera.updateProjectionMatrix()
     }
-    // Open the angle in melee and during a burst so both machines remain in view.
+    // Widen the third-person framing only at close range.
     close+=((game.manual?0:clamp((15-range)/10,0,1))-close)*(1-Math.exp(-dt*10))
-    const focus=active?clamp(game.special*3,0,1):.254*salvo
-    sweep+=(focus-sweep)*(1-Math.exp(-dt*6.4))
     const distance=12.4+(camera.aspect<1.4?2.2:0)
     const side0=Math.min(3.76,1.85*camera.aspect)
-    const arc=Math.max(close,sweep)
-    const side=side0+(9.1-side0)*arc+4.94*sweep
-    const high=2.55+close*3.29+sweep*2.11-player.v.y*.023
+    const arc=close
+    const side=side0+(9.1-side0)*arc
+    const high=2.55+close*3.29-player.v.y*.023
     const behind=distance-6.76*arc+(camera.aspect<1.4?2:0)*arc
     rigBasis.setFromEuler(frameAngles.set(-pitch,-yaw,0))
     camera.position.set(side,high,behind).applyQuaternion(rigBasis).add(playerPos)
@@ -177,7 +188,7 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
     camera.position.y+=surface
     const centre=(Math.atan2(side,behind)+Math.atan2(side,behind+range))*.5
     const turn=.053*(1-arc)+centre*arc
-    const down=.056+close*.38+sweep*.137
+    const down=.056+close*.38
     camera.quaternion.copy(rigBasis)
     camera.rotateY(turn)
     camera.rotateX(-down)
@@ -194,10 +205,19 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
       if(wide>camera.fov){camera.fov=wide;camera.updateProjectionMatrix()}
     }
     if(!flying&&camera.position.y<.71)camera.position.y=.71
+    if(cockpit&&!cinematic){
+      // Keep manual look and target tracking in the same frame as the pilot's movement.
+      camera.position.copy(playerPos)
+      camera.position.y+=.92
+      const compensation=Math.atan2(enemyPos.y-camera.position.y,Math.max(.35,horizontal))-incline
+      camera.quaternion.setFromEuler(frameAngles.set(-pitch+(smoothAim?compensation:0),-yaw,0))
+      camera.rotateZ(clamp(-.0027*(player.v.x*Math.cos(yaw)+player.v.z*Math.sin(yaw)),-.095,.095))
+    }
     if(shake>0){
       camera.position.x+=shake*(Math.random()-.5)
       camera.position.y+=shake*(Math.random()-.5)
     }
+    cinematic?.play(introAge)
     updateField(age,camera)
     // Hide towers that obscure the camera view, keeping all actual shot collisions.
     if(obstacles.length){
@@ -209,23 +229,35 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
       }
       for(let i=0;i<obstacles.length;i++){
         const b=game.cover[i]
-        obstacles[i].visible=!b.containsPoint(camera.position)&&!between(b,playerPos)&&(game.blocked||!between(b,enemyPos))
+        obstacles[i].visible=!(cinematic&&i===7)&&!b.containsPoint(camera.position)&&!between(b,playerPos)&&(game.blocked||!between(b,enemyPos))
       }
     }
-    lens.render(age,player.v.length())
+    lens.render(age,player.v.length()+launchVelocity)
     if(now-lastHud<33 && !game.result)return
     lastHud=now
     projected.copy(enemyPos).project(camera)
     const inView=projected.z<1&&projected.z>0&&Math.abs(projected.x)<.934&&Math.abs(projected.y)<.812
     const indicator=wrap(Math.atan2(enemyPos.x-playerPos.x,playerPos.z-enemyPos.z)-yaw)
+    const contacts:Status['contacts']=[]
+    game.foes.forEach(({fighter,id,warning,slash},i)=>{
+      if(i===game.targetIndex||!fighter.hp)return
+      offset.copy(fighter.p).project(camera)
+      if(offset.z>0&&offset.z<1&&Math.abs(offset.x)<.94&&Math.abs(offset.y)<.75)
+        contacts.push({x:(offset.x+1)*50,y:(1-offset.y)*50,id,alert:!!(warning||slash)})
+    })
     onState({
+      cockpit,heading:(Math.round(yaw*180/Math.PI)%360+360)%360,intro:!!cinematic,
+      progress:cinematic?introAge/cinematic.duration:1,lesson,
+      boostWait:game.boostWait,boost:game.boost,incoming:game.incoming,evaded:game.evaded,
+      id:game.foes[game.targetIndex].id,enemyMax:cpu.max,contacts,
+      remaining:game.foes.filter(foe=>foe.fighter.hp>0).length,count:rivals.length,
       alt:setup.stage===2?playerPos.y:Math.max(0,playerPos.y-2.55),
       heightRatio:clamp((playerPos.y-floor)/(ceiling-floor),0,1),vertical:player.v.y,
       ceiling:input.ascend&&playerPos.y>=ceiling-.19,
       grounded:input.dive&&Math.abs(player.v.y)<.3,
       missile:game.missileWait,speed:player.v.length(),hp:player.hp,enemy:cpu.hp,sp:game.sp,timer:Math.max(0,Math.ceil(limit-time)),elapsed:time,
       range:Math.round(range),locked:game.locked,blocked:game.blocked,charging:game.warning>0,
-      boundary:Math.hypot(playerPos.x,playerPos.z)>radius-1.27,slash:game.slash>0,
+      boundary:Math.hypot(playerPos.x,playerPos.z)>radius-1.27,slash:game.foes.some(foe=>foe.slash>0),
       special:game.special,targetX:clamp((projected.x+1)*50,4,96),targetY:clamp((1-projected.y)*50,14,81),
       inView,indicator,hit:lastHit,hurt:lastDamage,total:sum,countdown,outcome:ending>.89?game.result:null
     })
@@ -234,21 +266,39 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
     if(dead||paused)return
     const dt=prev?Math.min((now-prev)/1000,.111):0
     prev=now
-    if(countdown>0){
+    if(cinematic){
+      const before=introAge
+      introAge+=dt
+      if(before<ignition&&introAge>=ignition)sound('charge')
+      if(before<takeOff&&introAge>=takeOff)sound('burst')
+      if(introAge>=cinematic.duration){
+        cinematic.dispose()
+        cinematic=null
+      }
+    }else if(countdown>0){
       countdown=Math.max(0,countdown-dt)
       if(!countdown) sound('start')
     }else if(game.result){
       ending+=dt
       if(ending>.89) sound(game.result==='win'?'win':'lose')
     }else{
+      if(input.x||input.forward)lesson|=1
+      if(input.cycle)lesson|=16
       const steps=Math.ceil(dt*90)
       for(let i=0;i<steps&&!game.result;i++)game.step(input,dt/steps)
+      if(game.shotWait>0)lesson|=2
+      if(game.boostWait>0)lesson|=4
+      if(game.missileWait>0)lesson|=8
+      if(game.special>0)lesson|=32
+      if(game.evaded>0)lesson|=64
     }
     render(dt,now)
     if(ending<=.89) frame=requestAnimationFrame(update)
   }
   frame=requestAnimationFrame(update)
   return {
+    skip(){if(cinematic)introAge=cinematic.duration},
+    changeView(){cockpit=!cockpit},
     pause(value:boolean){
       if(paused===value||dead)return
       paused=value
@@ -260,6 +310,7 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
     dispose(){
       dead=true
       audioFrame(0,0,0,false)
+      cinematic?.dispose()
       lens.dispose()
       observer.disconnect()
       cancelAnimationFrame(frame)
