@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { RoomLink } from '../game/room'
 import { limit, pilots, portrait, stages, type Setup } from '../game/settings'
@@ -72,6 +72,10 @@ export function Online({setup,home,mute,toggle}:Props){
   const [code,setCode]=useState(()=>digits(location.hash.match(/^#join=(\d{6})$/)?.[1]??''))
   const [lobby,display]=useState<Lobby>()
   const [round,play]=useState<Round>()
+  const [cockpit,setCockpit]=useState(setup.cockpit)
+  // The socket was opened before the player chose a view. Combine it locally
+  // with the round, and keep the setup stable when readiness messages arrive.
+  const sortie=useMemo(()=>round&&{...round.setup,cockpit},[round,cockpit])
   const [busy,connecting]=useState(false)
   const [error,explain]=useState('')
   useEffect(()=>{
@@ -114,7 +118,7 @@ export function Online({setup,home,mute,toggle}:Props){
     }catch{fail('接続できませんでした。ブラウザと通信環境を確認してください。')}
   }
   const me=lobby?.members[lobby.seat]
-  if(round)return <Battle key={round.id} setup={round.setup} online={round.link} mute={mute} toggle={toggle}
+  if(round&&sortie)return <Battle key={round.id} setup={sortie} online={round.link} mute={mute} toggle={toggle}
     rematch={me?.ready} rivalReady={lobby?.members[1-lobby.seat]?.ready} disconnected={error} home={exit} advance={exit} retry={()=>round.link.ready(!me?.ready)}/>
   const blocked=!import.meta.env.VITE_ROOMS_URL&&location.origin!==new URL(live).origin&&
     !['localhost','127.0.0.1','[::1]'].includes(location.hostname)
@@ -142,6 +146,14 @@ export function Online({setup,home,mute,toggle}:Props){
           <div className="choices" role="group" aria-label="戦場">
             {stages.map((s,i)=><button key={i} disabled={!host||me.ready} aria-pressed={i===lobby.stage} aria-label={s.name}
               onClick={()=>link.current?.send({type:'select',stage:i})}><img src={'/fields/'+(i+1)+'.jpg'} alt=""/><span>{s.name}</span></button>)}
+          </div>
+        </div>
+        <div className="room-view">
+          <div className="row-name"><strong>視点</strong></div>
+          <div className="choices" role="group" aria-label="視点">
+            {[false,true].map(v=><button key={String(v)} aria-pressed={v===cockpit} onClick={()=>setCockpit(v)}>
+              {v?'一人称（操縦席）':'三人称'}
+            </button>)}
           </div>
         </div>
         <p aria-live="polite">{lobby.members.length<2?'部屋番号か招待リンクを友達に送ってください。':me.ready?'相手の準備を待っています。':'2人が準備完了すると出撃します。'}</p>

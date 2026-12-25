@@ -39,7 +39,12 @@ export function receiveInput(target:Controls,data:Record<string,unknown>){
   target.tilt=finite(target.tilt+finite(data.tilt,2),2)
 }
 export function consumeInput(c:Controls){
-  const message=JSON.stringify({type:'input',...c})
+  // Missing held fields are neutral in receiveInput, so idle packets stay small.
+  const packet:Record<string,string|number|boolean>={type:'input'}
+  for(const key of held)if(c[key])packet[key]=true
+  for(const key of edges)if(c[key])packet[key]=true
+  for(const key of ['x','forward','turn','tilt','boostTap'] as const)if(c[key])packet[key]=c[key]
+  const message=JSON.stringify(packet)
   for(const k of edges)c[k]=false
   c.boostTap=c.turn=c.tilt=0
   return message

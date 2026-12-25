@@ -17,11 +17,11 @@ export function reflections(renderer:T.WebGLRenderer,scene:T.Scene,intensity:num
   return env
 }
 
-export function optics(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera){
+export function optics(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera,duel=false){
   const env=reflections(renderer,scene,.411)
   const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')
   const target=new T.WebGLRenderTarget(1,1,{
-    type:hdr?T.HalfFloatType:T.UnsignedByteType,samples:hdr&&renderer.capabilities.maxSamples>=4?4:0,
+    type:hdr?T.HalfFloatType:T.UnsignedByteType,samples:!duel&&hdr&&renderer.capabilities.maxSamples>=4?4:0,
   })
   const composer=new EffectComposer(renderer,target)
   // Explicit drawing-buffer dimensions keep the output pixel-aligned on rotation.
@@ -45,17 +45,22 @@ export function optics(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera){
         col=col*mix(1.,.685,edge);
         col=col*vec3(.933,.994,1.073)+vec3(.0009,.0015,.0038);
         gl_FragColor=vec4(max(col+grain*(.0016+.018*min(1.,col.g)),0.),1.);
+        ${duel?`#include <tonemapping_fragment>
+        #include <colorspace_fragment>`:''}
       }`
   })
-  const output=new OutputPass()
+  // Duels combine the lens and output transforms in one pass.
+  const output=duel?null:new OutputPass()
+  lens.needsSwap=!duel
   composer.addPass(draw)
   if(hdr)composer.addPass(bloom)
   composer.addPass(lens)
-  composer.addPass(output)
+  if(output)composer.addPass(output)
   const pixels=new T.Vector2()
   function resize(){
     renderer.getDrawingBufferSize(pixels)
     composer.setSize(pixels.x,pixels.y)
+    if(duel&&hdr)bloom.setSize(Math.max(32,pixels.x*.5),Math.max(32,pixels.y*.5))
   }
   resize()
   return {resize,render(age:number,speed:number){
@@ -66,7 +71,7 @@ export function optics(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera){
     env.dispose()
     bloom.dispose()
     lens.dispose()
-    output.dispose()
+    output?.dispose()
     draw.dispose()
     composer.dispose()
   }}

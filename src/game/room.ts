@@ -25,6 +25,8 @@ export class RoomLink {
   private sent=-Infinity
   private events:WireEvent[]=[]
   private projectiles=new Map<number,Shot>()
+  private shotIds=new Set<number>()
+  private lastInput=''
   private loadedRound=0
   private closed=false
   lobby?:Lobby
@@ -55,6 +57,8 @@ export class RoomLink {
         if(m.phase==='launch'&&this.lobby?.round!==m.round){
           this.frame=this.previous=undefined
           this.projectiles.clear()
+          this.sent=-Infinity
+          this.lastInput=''
           this.events=[]
           this.count=-1
         }
@@ -95,18 +99,30 @@ export class RoomLink {
   get seat(){return this.lobby!.seat}
   get rival(){return this.frame?.sides[1-this.seat]}
 
+  // Releases go straight to the server even if WebGL is waiting for the next frame.
+  flush(input:Controls,immediate=true){
+    if(!this.frame||this.frame.result||this.closed||this.ws.readyState!==1||this.ws.bufferedAmount>=8192)return
+    const now=performance.now(),age=now-this.sent
+    const edge=input.tap||input.boostTap||input.missile||input.special||input.reset||input.cycle
+    if(!immediate&&age<48&&!edge)return
+    const rotating=input.turn||input.tilt
+    const data=consumeInput(input)
+    // The Worker retains held keys. Refresh well before its stale-input timeout.
+    if(!edge&&!rotating&&data===this.lastInput&&age<250)return
+    this.sent=now
+    this.lastInput=data
+    this.ws.send(data)
+  }
+
   update(game:Match,input:Controls){
     const packet=this.frame
     if(!packet)return
+    this.flush(input,false)
     const now=performance.now()
-    const edge=input.tap||input.boostTap||input.missile||input.special||input.reset||input.cycle
-    if(!packet.result&&(now-this.sent>=48||edge)&&this.ws.readyState===1&&this.ws.bufferedAmount<8192){
-      this.sent=now
-      this.ws.send(consumeInput(input))
-    }
     // Smooth between snapshots. HP and missile alerts always use the newest frame.
     const t=packet.result?1:clamp((now-this.received)/50+.15,0,1)
-    const shotIds=new Set<number>()
+    const shotIds=this.shotIds
+    shotIds.clear()
     game.shots.length=game.beams.length=0
     const apply=(seat:number,f:Fighter)=>{
       const side=packet.sides[seat],prev=this.previous?.sides[seat]??side
@@ -120,7 +136,7 @@ export class RoomLink {
           this.projectiles.set(data.id,shot)
         }
         const old=prev.shots.find(s=>s.id===data.id)
-        shot.p.fromArray(old?.p??data.p).lerp(point(data.p),t)
+        interpolate(shot.p,old?.p??data.p,data.p,t)
         shot.v.fromArray(data.v)
         if(shot.rocket&&data.rocket)shot.rocket.age=data.rocket.age
         game.shots.push(shot)
@@ -145,8 +161,12 @@ export class RoomLink {
   }
 }
 
+function interpolate(out:Vector3,a:number[],b:number[],t:number){
+  out.set(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t)
+}
+
 function syncBody(f:Fighter,side:Side,prev:Side,t:number){
-  f.p.fromArray(prev.p).lerp(point(side.p),t)
+  interpolate(f.p,prev.p,side.p,t)
   f.v.fromArray(side.v)
   f.face=prev.face+wrap(side.face-prev.face)*t
   f.hp=side.hp

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { Cockpit } from '../components/Cockpit'
 import { missions } from '../game/story'
-import { controls, missileReload, dodgeWindow, boostReload, boostKey } from '../game/match'
+import { controls, missileReload, dodgeWindow, boostReload, boostKey, burstWarmup } from '../game/match'
 import { battle, type Status } from '../game/engine'
 import { difficulties, enemies, pilots, portrait, stages, type Setup } from '../game/settings'
 import { roster } from '../model/roster'
@@ -27,6 +27,10 @@ function lesson(s:Status){
 
 interface Props { online?:RoomLink; rematch?:boolean; rivalReady?:boolean; disconnected?:string; setup:Setup;advance:(cockpit:boolean)=>void;home:()=>void;retry:()=>void;mute:boolean;toggle:()=>void }
 type Touch=React.PointerEvent<HTMLElement>
+function capture(e:Touch){
+  try{e.currentTarget.setPointerCapture(e.pointerId);return true}
+  catch{return false} // The finger may already be up after a long render.
+}
 const clock=(s:number)=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')
 
 function Health({value,max,index,opponent=false}:{value:number;max:number;index:number;opponent?:boolean}){
@@ -47,7 +51,7 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
   const drag=useRef({id:-1,x:0,y:0})
   const input=useRef(controls())
   const pointers=useRef({ascend:-1,dive:-1,boostLeft:-1,boostRight:-1})
-  const held=useRef({ascend:false,dive:false,boostLeft:false,boostRight:false})
+  const beamId=useRef(-1)
   const ref=useRef<ReturnType<typeof battle>|null>(null)
   const [s,set]=useState<Status|null>(null)
   const [pause,hold]=useState(false)
@@ -86,15 +90,18 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
     const keys=new Set<string>()
     function update(){
       const pressed=(...list:string[])=>Number(list.some(code=>keys.has(code)))
-      action.x=pressed('KeyD')-pressed('KeyA')
-      action.forward=pressed('KeyW')-pressed('KeyS')
-      action.fire=keys.has('Space')
-      held.current.ascend=!!pressed('ShiftLeft','ShiftRight','KeyF','PageUp','ArrowUp')
-      held.current.dive=!!pressed('KeyC','ArrowDown','PageDown')
-      held.current.boostLeft=keys.has('ArrowLeft')
-      held.current.boostRight=keys.has('ArrowRight')
+      if(stickId.current===-1){
+        action.x=pressed('KeyD')-pressed('KeyA')
+        action.forward=pressed('KeyW')-pressed('KeyS')
+      }
+      action.fire=keys.has('Space')||beamId.current!==-1
+      const held={
+        ascend:!!pressed('ShiftLeft','ShiftRight','KeyF','PageUp','ArrowUp'),
+        dive:!!pressed('KeyC','ArrowDown','PageDown'),
+        boostLeft:keys.has('ArrowLeft'),boostRight:keys.has('ArrowRight')
+      }
       for(const axis of axes){
-        const down=held.current[axis]||pointers.current[axis]!==-1
+        const down=held[axis]||pointers.current[axis]!==-1
         if(down&&!action[axis])action.boostTap|=boostKey[axis]
         action[axis]=down
       }
@@ -105,7 +112,7 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
         else hold(p=>!p)
         return
       }
-      if(stopped||finished||e.altKey||e.metaKey||e.ctrlKey)return
+      if(stopped||finished||(e.type==='keydown'&&(e.altKey||e.metaKey||e.ctrlKey)))return
       if(e.code==='Space'||e.code.startsWith('Arrow')||e.code.startsWith('Page'))e.preventDefault()
       if(e.type==='keydown'){
         if(e.repeat)return
@@ -121,26 +128,57 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
         if(e.code==='Space')action.tap=true
       }else keys.delete(e.code)
       update()
+      online?.flush(action)
     }
+    // Pointer capture can end outside the original node. Release only the
+    // matching finger so steering, firing, looking and boosting can overlap.
+    function release(id?:number){
+      const owns=(owner:number)=>owner!==-1&&(id===undefined||id===owner)
+      let changed=false
+      if(owns(stickId.current)){
+        stickId.current=-1
+        if(joystick.current)joystick.current.style.transform=''
+        changed=true
+      }
+      if(owns(drag.current.id)){
+        drag.current.id=-1
+        action.looking=false
+        changed=true
+      }
+      if(owns(beamId.current)){beamId.current=-1;changed=true}
+      for(const axis of axes){
+        if(!owns(pointers.current[axis]))continue
+        pointers.current[axis]=-1
+        changed=true
+      }
+      if(changed){
+        update()
+        online?.flush(action)
+      }
+    }
+    const end=(e:PointerEvent)=>release(e.pointerId)
+    const lastTouch=(e:TouchEvent)=>{if(!e.touches.length)release()}
     function clear(){
       keys.clear()
       Object.assign(action,controls())
-      for(const axis of axes){
-        pointers.current[axis]=-1
-        held.current[axis]=false
-      }
-      drag.current.id=stickId.current=-1
-      if(joystick.current)joystick.current.style.transform=''
+      release()
+      online?.flush(action)
     }
-    window.addEventListener('keydown',key)
-    window.addEventListener('keyup',key)
-    window.addEventListener('blur',clear)
-    return ()=>{
-      clear()
-      window.removeEventListener('keydown',key)
-      window.removeEventListener('keyup',key)
-      window.removeEventListener('blur',clear)
+    const hidden=()=>{if(document.hidden)clear()}
+    const events=new AbortController()
+    const signal=events.signal
+    window.addEventListener('keydown',key,{signal})
+    window.addEventListener('keyup',key,{signal})
+    window.addEventListener('blur',clear,{signal})
+    window.addEventListener('pagehide',clear,{signal})
+    document.addEventListener('visibilitychange',hidden,{signal})
+    for(const event of ['pointerup','pointercancel','lostpointercapture'] as const){
+      window.addEventListener(event,end,{capture:true,signal})
     }
+    for(const event of ['touchend','touchcancel'] as const){
+      window.addEventListener(event,lastTouch,{capture:true,passive:true,signal})
+    }
+    return ()=>{events.abort();clear()}
   },[stopped,finished,guide,online])
 
   function stick(e:Touch){
@@ -152,25 +190,15 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
     a.x=x/length;a.forward=-y/length
     joystick.current!.style.transform='translate('+a.x*b.width*.344+'px,'+(-a.forward*b.width*.344)+'px)'
   }
-  function release(e:Touch){
-    if(e.pointerId!==stickId.current)return
-    stickId.current=-1
-    input.current.x=input.current.forward=0
-    joystick.current!.style.transform=''
-  }
   function boostButton(axis:Axis){
-    const end=(e:Touch)=>{
-      if(e.pointerId!==pointers.current[axis])return
-      pointers.current[axis]=-1
-      input.current[axis]=held.current[axis]
-    }
     return <button key={axis} className={'thruster '+axis} aria-label={labels[axis]}
       onPointerDown={e=>{
-        e.currentTarget.setPointerCapture(e.pointerId)
+        if(!capture(e))return
         pointers.current[axis]=e.pointerId
         input.current.boostTap|=boostKey[axis]
         input.current[axis]=true
-      }} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
+        online?.flush(input.current)
+      }}>
       <svg viewBox="0 0 24 16" width="24" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M2 9 12 2 22 9M5 14 12 9 19 14"/>
       </svg>
@@ -201,17 +229,18 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
     }else input.current.special=true
   }
   const ready=!!s&&s.sp>=100
-  const alert=s?.incoming?(urgent?'今だ！　矢印で回避':'追尾ミサイル接近　'+s.incoming.toFixed(1)+' s'):s?.evaded?'回避成功':online?.rival?.special?'相手が必殺技を発動':s?.slash?'突進！':s?.charging?opponent.weapon+' 警戒':s?.blocked?'遮蔽物あり':s?.boundary?'戦闘エリア端':s?.ceiling?'高度上限':s?.grounded?'降下限界':notice
+  const burst=online&&setup.cpu===2&&(online.rival?.special??0)>pilots[2].duration-burstWarmup
+  const alert=burst?'一斉照射！　横か上下にブースト':s?.incoming?(urgent?'今だ！　矢印で回避':'追尾ミサイル接近　'+s.incoming.toFixed(1)+' s'):s?.evaded?'回避成功':online?.rival?.special?'相手が必殺技を発動':s?.slash?'突進！':s?.charging?opponent.weapon+' 警戒':s?.blocked?'遮蔽物あり':s?.boundary?'戦闘エリア端':s?.ceiling?'高度上限':s?.grounded?'降下限界':notice
   function target(){
     if(online||!s?.locked)input.current.reset=true
     else input.current.cycle=true
   }
-  return <div className="battle" onContextMenu={e=>e.preventDefault()}>
+  return <div className={online?'battle duel':'battle'} onContextMenu={e=>e.preventDefault()}>
     <canvas ref={canvas} aria-label="3D対戦フィールド"
       onPointerDown={e=>{if(s?.intro||drag.current.id!==-1)return
-        e.currentTarget.setPointerCapture(e.pointerId);drag.current={id:e.pointerId,x:e.clientX,y:e.clientY};input.current.looking=true}}
-      onPointerMove={look}
-      onLostPointerCapture={e=>{if(e.pointerId===drag.current.id){drag.current.id=-1;input.current.looking=false}}}/>
+        if(!capture(e))return
+        drag.current={id:e.pointerId,x:e.clientX,y:e.clientY};input.current.looking=true}}
+      onPointerMove={look}/>
     {s?.intro&&<div className="intro">
       <div className="intro-copy" style={{opacity:setup.launch?Math.min(1,Math.max(0,(s.progress-.846)*13)):1}}>
         {online?<><small>FRIEND BATTLE　/　{stages[setup.stage].en}</small>
@@ -254,16 +283,20 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
       <div className="track-mode">{s.locked?(s.blocked?'BLOCKED':'LOCKED'):'MANUAL'}</div>
       {s.countdown!==0&&<div className="ready-call">{online?s.countdown<1?'出撃待ち':Math.ceil(s.countdown):'READY'}</div>}
       {!s.countdown&&s.elapsed<.64&&<div className="ready-call go">GO</div>}
-      {!!alert&&<div className={'warning '+(urgent||s.charging||s.slash?'hot':s.evaded?'success':'')}>{alert}</div>}
+      {!!alert&&<div className={'warning '+(urgent||burst||s.charging||s.slash?'hot':s.evaded?'success':'')}>{alert}</div>}
       {s.special>0?<div className={'tech '+(alert?'under':'')}>{spec.special}<span style={{width:100*s.special/spec.duration+'%'}}/></div>:
         !online&&setup.stage===0&&s.elapsed>.7&&!alert&&<div className="lesson"><b>訓練</b>{lesson(s)}</div>}
       <div className="stick" role="application" aria-label="移動スティック"
-        onPointerDown={e=>{if(stickId.current!==-1)return
-          stickId.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);stick(e)}}
-        onPointerMove={stick} onLostPointerCapture={release}>
+        onPointerDown={e=>{
+          if(!capture(e))return
+          stickId.current=e.pointerId
+          stick(e)
+          online?.flush(input.current)
+        }}
+        onPointerMove={stick}>
         <span ref={joystick}/>
       </div>
-      <div className={'weapons '+(urgent?'evade ':s.boost?'thrust ':s.boostWait?'recover ':'')}>
+      <div className={'weapons '+(urgent||burst?'evade ':s.boost?'thrust ':s.boostWait?'recover ':'')}>
         {axes.map(boostButton)}
         <div className="cooldown" style={{'--fuel':(100-100*s.boostWait/boostReload)+'%'} as React.CSSProperties}/>
         <button className={'lock-key '+(s.locked?'tracking':'')} aria-label={online?'再捕捉':'照準・敵を切替'} onPointerDown={target} onClick={e=>{if(!e.detail)target()}}><Icon name="lock"/></button>
@@ -275,8 +308,12 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
         <button className={'sp-key '+(ready?'charged':'')} style={{background:'conic-gradient(#ffb134 '+s.sp+'%, #adbdcf55 0)'}}
           onPointerDown={fireSpecial} onClick={e=>{if(!e.detail)fireSpecial()}} aria-label="必殺技"><span><Icon name="power"/><b>{s.special?'発動中':ready?'必殺技':'SP '+Math.floor(s.sp)+'%'}</b></span></button>
         <button className="beam-key" aria-label="ビームライフル"
-          onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);input.current.fire=input.current.tap=true}}
-          onLostPointerCapture={()=>{input.current.fire=false}}
+          onPointerDown={e=>{
+            if(!capture(e))return
+            beamId.current=e.pointerId
+            input.current.fire=input.current.tap=true
+            online?.flush(input.current)
+          }}
           onClick={e=>{if(!e.detail)input.current.tap=true}}>
           <Icon name="beam"/><b>ビーム</b></button>
       </div>

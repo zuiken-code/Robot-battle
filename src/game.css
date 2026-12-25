@@ -96,7 +96,7 @@
 .stick{width:var(--stick);height:var(--stick);bottom:var(--safe-b);left:calc(var(--safe-l) + 1.8vw);border-radius:50%;border:2px solid #e4f5ffc7;box-shadow:0 0 0 5px #13223f4f,inset 0 0 27px #0a1a3fde;background:#0b193a5c;display:grid;place-items:center}
 .stick:before,.stick:after{content:'';position:absolute;inset:8%;border:2px dashed #d5e8ff91;border-radius:50%}
 .stick:after{border:0;inset:5%;background:#fff9;clip-path:polygon(48% 0,52% 0,52% 12%,48% 12%,48% 0,0 0,0 48%,12% 48%,12% 52%,0 52%,0 100%,48% 100%,48% 88%,52% 88%,52% 100%,100% 100%,100% 52%,88% 52%,88% 48%,100% 48%,100% 0)}
-.stick span{height:45%;width:45%;position:relative;z-index:2;border-radius:50%;background:radial-gradient(circle at 33% 26%,#96aac5,#364866 85%);border:2px solid #fff;box-shadow:0 3px 12px #070f23af}
+.stick span{pointer-events:none;height:45%;width:45%;position:relative;z-index:2;border-radius:50%;background:radial-gradient(circle at 33% 26%,#96aac5,#364866 85%);border:2px solid #fff;box-shadow:0 3px 12px #070f23af}
 .weapons{bottom:var(--safe-b);right:calc(var(--safe-r) + 1vw);height:var(--btn);width:var(--btn);pointer-events:none}
 .weapons button{pointer-events:auto;aspect-ratio:1;border-radius:50%;color:white;font-weight:800;flex-direction:column;gap:1px;box-shadow:0 3px 12px #0005,inset 0 0 14px #60d6ff36}
 .weapons svg{width:44%;height:44%}
@@ -392,3 +392,5 @@
  .battle .lesson,.battle .warning,.battle .tech{font-size:10px;top:22%}
  .battle .tech.under{top:31%}
 }
+.battle.duel :is(.fight-info button,.clock,.health,.power,.warning,.ready-call,.tech){backdrop-filter:none}
+.battle.duel .stick span{will-change:transform}

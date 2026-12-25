@@ -219,10 +219,10 @@ function chimneySmoke(scene:T.Scene){
 
 // Fractal outcrops built as continuous ridges; the sea and three banks of
 // translucent cloud run between the summits at different altitudes.
-function upperAir(scene:T.Scene){
+function upperAir(scene:T.Scene,duel:boolean){
   const rnd=randomSequence(620)
   for(let ring=0;ring<3;ring++){
-    const rows=67,cols=820
+    const rows=duel?38:67,cols=duel?448:820
     const mesh=new T.PlaneGeometry(1,1,cols,rows)
     const p=mesh.attributes.position
     const phases=Array.from({length:9},()=>rnd()*Math.PI*2)
@@ -254,11 +254,11 @@ function upperAir(scene:T.Scene){
   }
 }
 
-function orbit(scene:T.Scene){
+function orbit(scene:T.Scene,duel:boolean){
   const rnd=randomSequence(207)
   const stone=new T.MeshStandardMaterial({roughness:.9,metalness:.17,flatShading:true})
   for(let j=0;j<8;j++){
-    const shape=new T.IcosahedronGeometry(1,5),p=shape.attributes.position
+    const shape=new T.IcosahedronGeometry(1,duel?2:5),p=shape.attributes.position
     const a=rnd()*10,b=rnd()*10
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
@@ -308,9 +308,9 @@ function orbit(scene:T.Scene){
   return port
 }
 
-export function arena(stage:number){
+export function arena(stage:number,duel=false){
   const scene=new T.Scene(),space=stage===2
-  const sky=addSky(scene,stage)
+  const sky=addSky(scene,stage,duel)
   scene.fog=stage===0?new T.FogExp2(0x778397,.0106):
     stage===1?new T.Fog(0xaaa6ab,49,279):new T.Fog(0x090f20,86,338)
   const sun=new T.DirectionalLight(space?0xdde6ff:stage===0?0xffdab8:0xffc894,space?3.76:3.56)
@@ -320,19 +320,19 @@ export function arena(stage:number){
     sun.position.y=stage===0?29:43
   }
   sun.castShadow=true
-  sun.shadow.mapSize.set(2048,2048)
+  sun.shadow.mapSize.setScalar(duel?1024:2048)
   Object.assign(sun.shadow.camera,{left:-71,right:71,top:78,bottom:-67,near:1,far:218})
   sun.shadow.normalBias=.043
   sun.shadow.bias=-.00015
-  sun.shadow.radius=2.18
+  sun.shadow.radius=duel?1.25:2.18
   const fill=new T.DirectionalLight(space?0x779aff:0x9cc4f6,space?1.28:1.07)
   fill.position.set(-31,42,34)
   const bounce=new T.HemisphereLight(space?0x9cbbff:0xb2d3ff,space?0x465986:0x66748c,space?1.03:1.13)
   scene.add(sun,fill,bounce)
   const obstacles=stage===0?city(scene):[]
   const smoke=stage===0?chimneySmoke(scene):null
-  if(stage===1) upperAir(scene)
-  const port=space?orbit(scene):null
+  if(stage===1) upperAir(scene,duel)
+  const port=space?orbit(scene,duel):null
   const floor=[.10,9.55,-26.45][stage]
   const stripe=new T.Mesh(new T.CylinderGeometry(radius,radius,.084,184,1,true),new T.MeshBasicMaterial({
     color:stage===0?'#ffba6c':'#96d7ff',transparent:true,opacity:.48,side:T.DoubleSide,depthWrite:false

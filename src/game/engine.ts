@@ -22,8 +22,8 @@ export interface Status {
   hit:number;hurt:number;total:number;countdown:number;outcome:Outcome|null
 }
 
-function createRenderer(canvas:HTMLCanvasElement){
-  const renderer=new T.WebGLRenderer({alpha:true,canvas,antialias:true,powerPreference:'high-performance'})
+function createRenderer(canvas:HTMLCanvasElement,antialias=true){
+  const renderer=new T.WebGLRenderer({alpha:true,canvas,antialias,powerPreference:'high-performance'})
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   renderer.toneMapping=T.ACESFilmicToneMapping
@@ -40,10 +40,13 @@ function releaseRenderer(renderer:T.WebGLRenderer){
   queueMicrotask(()=>{if(!renderer.domElement.isConnected)renderer.forceContextLoss()})
 }
 
-function resize(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera,renderer:T.WebGLRenderer){
+function resize(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera,renderer:T.WebGLRenderer,scale?:number){
   const w=canvas.clientWidth||1,h=canvas.clientHeight||1
-  renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio||1,1),3,Math.sqrt(12582912/(w*h))))
-  renderer.setSize(w,h,false)
+  const density=Math.max(window.devicePixelRatio||1,1)
+  const ratio=scale===undefined
+    ?Math.min(density,3,Math.sqrt(12582912/(w*h)))
+    :Math.min(density,1.5,Math.sqrt(1920000/(w*h)))*scale
+  renderer.setDrawingBufferSize(w,h,ratio)
   camera.aspect=w/h
   camera.updateProjectionMatrix()
 }
@@ -108,8 +111,9 @@ export function showcase(canvas:HTMLCanvasElement,index:number){
 }
 
 export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onState:(s:Status)=>void,online?:RoomLink){
-  const renderer=createRenderer(canvas)
-  const {scene,updateField,obstacles,sky}=arena(setup.stage)
+  const duel=!!online
+  const renderer=createRenderer(canvas,!duel)
+  const {scene,updateField,obstacles,sky}=arena(setup.stage,duel)
   const camera=new T.PerspectiveCamera(53,1,.15,545)
   const game=new Match(setup)
   if(online)game.setOpponent(setup.cpu,online.seat)
@@ -129,11 +133,29 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
   const rigBasis=new T.Quaternion(),frameAngles=new T.Euler(0,0,0,'YXZ')
   const targetHeading=new T.Vector3()
   let thrust=0
-  const lens=optics(renderer,scene,camera)
-  const observer=new ResizeObserver(()=>{resize(canvas,camera,renderer);lens.resize()})
+  const lens=optics(renderer,scene,camera,duel)
+  // Only scale the 3D buffer. Keep the HUD and touch targets at CSS resolution.
+  const scales=[1,.83,.68]
+  let tier=0,frames=0,elapsed=0,fast=0
+  const fit=()=>{resize(canvas,camera,renderer,duel?scales[tier]:undefined);lens.resize()}
+  const observer=new ResizeObserver(fit)
   observer.observe(canvas)
-  resize(canvas,camera,renderer)
-  lens.resize()
+  fit()
+  function adapt(dt:number){
+    if(!dt||cinematic||document.hidden||game.result)return
+    elapsed+=dt
+    frames++
+    if(elapsed<.8||frames<8)return
+    const ms=1000*elapsed/frames
+    frames=elapsed=0
+    fast=ms<19?fast+1:0
+    const next=ms>30?Math.min(tier+1,scales.length-1):fast>=5?Math.max(0,tier-1):tier
+    if(next!==tier){
+      fast=0
+      tier=next
+      fit()
+    }
+  }
   const sightline=new T.Ray()
   const playerPos=game.player.p
   const projected=new T.Vector3(),offset=new T.Vector3()
@@ -294,6 +316,7 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
     if(dead||paused)return
     const dt=prev?Math.min((now-prev)/1000,.111):0
     prev=now
+    if(duel)adapt(dt)
     if(cinematic){
       const before=introAge
       introAge+=dt

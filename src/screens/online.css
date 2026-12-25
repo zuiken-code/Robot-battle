@@ -44,7 +44,12 @@
 .invite strong{font:bold clamp(21px,2vw,34px) var(--mono);letter-spacing:.12em;color:white}
 .invite button+button{border:1px solid #7da5be90;padding:0 .9em;border-radius:2px;background:#21374e}
 .invite span{position:absolute;z-index:6;background:#b5e8ff;top:105%;right:0;color:#08192b;padding:6px 12px;font-size:13px}
-.room-options{display:grid;grid-template-rows:minmax(0,1.25fr) minmax(0,1fr) auto minmax(40px,.5fr);gap:3dvh}
+.room-options{display:grid;grid-template-rows:minmax(0,1.25fr) minmax(0,1fr) clamp(34px,5.7dvh,64px) auto minmax(40px,.5fr);gap:2.3dvh}
+.room-view{display:flex;gap:1.4vw;align-items:stretch}
+.room-view .choices{grid-template-columns:.8fr 1.2fr;gap:4px}
+.room-view .choices button{font-size:clamp(11px,1.04vw,17px);white-space:nowrap}
+.room-view .choices button[aria-pressed=true]{color:#ffdebc}
+.room-view .choices button[aria-pressed=true]:after{display:none}
 .room-sp b{color:#ffac74;font:italic bold 1.1em var(--mono);margin-right:.3em}
 .room-options .choices button:disabled:not([aria-pressed=true]){filter:brightness(.53)}
 .room-options .choices button:disabled{transform:none}
@@ -53,7 +58,7 @@
 }
 @media(max-height:650px),(max-width:910px){
   .online .room-entry,.online .room-options{padding:3dvh max(2.4vw,env(safe-area-inset-right)) max(3dvh,env(safe-area-inset-bottom)) 2.4vw}
-  .room-options{gap:2.35dvh;grid-template-rows:minmax(0,1.25fr) minmax(0,1fr) auto minmax(36px,.5fr)}
+  .room-options{gap:1.7dvh;grid-template-rows:minmax(0,1.3fr) minmax(0,1fr) clamp(31px,8dvh,42px) auto minmax(36px,.5fr)}
   .entry-rule{margin:0}
   .room-entry,.room-entry form{gap:1.9dvh}
   .online .room-entry p,.room-options p,.room-sp,.duel-title p{font-size:11px}
@@ -71,7 +76,9 @@
 @media(max-height:375px) and (orientation:landscape){
   .online .room-entry,.online .room-options{padding-block:7px max(7px,env(safe-area-inset-bottom))}
   .room-entry button,.room-entry input{min-height:35px}
-  .room-options{gap:1.5dvh}
+  .room-options{gap:1.35dvh}
+  .room-options .row{gap:3px}
+  .room-options .row-stage span{padding-bottom:4px}
 }
 @media(orientation:portrait){
   .online .sortie-body{grid-template-rows:40% 60%;min-height:650px}

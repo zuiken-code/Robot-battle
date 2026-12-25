@@ -3,6 +3,8 @@ import { altitude, buildings, clamp, difficulties, enemies, flightBounds, flight
 
 export const missileReload=7.5
 export const boostReload=.65
+export const burstWarmup=.61
+const burstLock=.16
 export const dodgeWindow=.34
 export const boostKey={boostLeft:1,boostRight:2,ascend:4,dive:8} as const
 export const controls=()=>({
@@ -86,6 +88,7 @@ export class Match {
   private impulse=new V()
   private nextThreat=0
   private laser=new V()
+  private burstTarget=new V()
   private nextVolley=0
   private ticks=0
   private lower:number
@@ -365,8 +368,8 @@ export class Match {
   private discharge(dt:number){
     const {player:p,cpu:e,setup:{player:id},pilot}=this
     const elapsed=pilot.duration-this.special
-    const front=e.p.clone().sub(p.p).normalize(), across=right(p.face)
     if(id===1){
+      const across=right(p.face)
       if(elapsed>=this.nextVolley && this.ticks<6){
         this.nextVolley+=.276
         this.ticks++
@@ -381,12 +384,16 @@ export class Match {
       }
     }else{
       const tracking=id===0
-      const warmup=tracking?.45:.61
+      const warmup=tracking?.45:burstWarmup
+      // Regulus commits to a world-space point early in the wind-up. Its
+      // muzzles can move, but neither lock-on nor a target switch can retarget it.
+      if(!tracking&&elapsed<=burstLock)this.burstTarget.copy(e.p)
       if(elapsed>=warmup){
-        const direct=e.p.clone().sub(p.p).normalize()
-        if(tracking) this.laser.lerp(direct,1-Math.exp(-dt*13)).normalize()
-        else this.laser.copy(direct)
-        const center=p.p.clone().addScaledVector(this.laser,this.range)
+        if(tracking)this.laser.lerp(e.p.clone().sub(p.p).normalize(),1-Math.exp(-dt*13)).normalize()
+        const center=tracking?p.p.clone().addScaledVector(this.laser,this.range):this.burstTarget
+        const front=center.clone().sub(p.p).normalize()
+        const across=right(bearing(p.p,center,p.face))
+        const reach=center.distanceTo(p.p)
         const count=tracking?1:7
         for(let i=0;i<count;i++){
           const side=i%2?1:-1
@@ -398,7 +405,7 @@ export class Match {
           }else if(!tracking) from.addScaledVector(across,1.41)
           const target=center.clone().addScaledVector(across,side*slot*.213)
           target.y+=i===0?0:[0,.57,.14,-.49][slot]
-          const to=from.clone().addScaledVector(target.clone().sub(from).normalize(),Math.min(116,from.distanceTo(target)+Math.min(32,this.range*.92)))
+          const to=from.clone().addScaledVector(target.clone().sub(from).normalize(),Math.min(116,from.distanceTo(target)+Math.min(32,reach*.92)))
           const stop=this.obstruct(from,to)
           this.beams.push({from,to:stop||to,width:tracking?.79:i===0?.42:.267,
             color:tracking?0xff2463:[0x3ef7ff,0xff356f,0x60a1ff,0xffb631][slot]})
@@ -424,7 +431,7 @@ export class Match {
               this.damage(fighter,(tracking?32:68)*hits/count)
             }
           }
-          if(!anyHit&&this.beams[0].to.distanceTo(p.p)<this.range)this.cue('block',this.beams[0].to,pilot.beam)
+          if(!anyHit&&this.beams[0].to.distanceTo(p.p)<reach)this.cue('block',this.beams[0].to,pilot.beam)
         }
       }
     }
@@ -689,7 +696,6 @@ export class Match {
     input.tap=false
     this.advanceShots(dt)
     if(!this.cpu.hp)this.cycleTarget()
-
   }
 
   private finish(){

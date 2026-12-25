@@ -195,7 +195,7 @@ const vapor=`
     gl_FragColor=vec4(col,alpha*distanceFade);
 `
 
-export function addSky(scene:T.Scene,stage:number){
+export function addSky(scene:T.Scene,stage:number,duel=false){
   const clock={value:0}
   const uniforms={age:clock,sunDir:{value:sunrise},field:{value:seedMap()},openSky:{value:stage}}
   const sky=new T.Mesh(new T.SphereGeometry(447,48,32),new T.ShaderMaterial({
@@ -205,10 +205,12 @@ export function addSky(scene:T.Scene,stage:number){
   sky.renderOrder=3
   scene.add(sky)
   if(stage===1){
-    const plane=new T.PlaneGeometry(810,810,204,204)
+    // Only the cloud layers displace vertices. The water ripples are per pixel.
+    const grid=duel?96:204
+    const plane=new T.PlaneGeometry(810,810,grid,grid)
     for(let i=0;i<=3;i++){
       const water=i===0
-      const surface=new T.Mesh(plane,new T.ShaderMaterial({
+      const surface=new T.Mesh(water&&duel?new T.PlaneGeometry(810,810):plane,new T.ShaderMaterial({
         uniforms:{...uniforms,heightIndex:{value:i-1}},
         vertexShader:water?vertexShader:vertexShader
           .replace('vPos=w.xyz-cameraPosition;',`
