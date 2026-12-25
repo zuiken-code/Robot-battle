@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Online } from './screens/Online'
 import { Hangar } from './screens/Hangar'
 import { Sortie } from './screens/Sortie'
 import { Battle } from './screens/Battle'
@@ -9,7 +10,7 @@ import './App.css'
 import './game.css'
 
 export default function App(){
-  const [screen,show]=useState<'select'|'hangar'|'battle'>('select')
+  const [screen,show]=useState<'select'|'hangar'|'battle'|'online'>(/^#join=\d{6}$/.test(location.hash)?'online':'select')
   const [setup,choose]=useState<Setup>({player:0,cpu:0,stage:0,level:0,launch:1,cockpit:false})
   const [round,next]=useState(0)
   const [mute,setMute]=useState(false)
@@ -23,8 +24,12 @@ export default function App(){
     choose(missionSetup({...setup,cockpit},setup.stage+1))
     start()
   }
-  const home=()=>show('select')
+  const home=()=>{
+    if(location.hash.startsWith('#join='))history.replaceState(null,'',location.pathname+location.search)
+    show('select')
+  }
+  if(screen==='online')return <Online {...{setup,mute,toggle,home}}/>
   if(screen==='hangar')return <Hangar onBack={home} selected={setup.player}/>
   if(screen==='battle')return <Battle key={round} {...{setup,home,mute,toggle,advance}} retry={start}/>
-  return <Sortie {...{setup,choose,mute,toggle,start}} hangar={()=>show('hangar')}/>
+  return <Sortie online={()=>show('online')} {...{setup,choose,mute,toggle,start}} hangar={()=>show('hangar')}/>
 }

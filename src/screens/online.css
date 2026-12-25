@@ -1,0 +1,92 @@
+.sortie-buttons{display:grid;grid-template-columns:1fr 1.12fr;gap:clamp(6px,1vw,14px)}
+.sortie .friend-link{gap:.52em;background:linear-gradient(120deg,#144364,#17324d);border:1px solid #73ceff;color:#d2f3ff;border-radius:2px;font-size:clamp(14px,1.28vw,22px);letter-spacing:.04em}
+.friend-link svg{width:1.28em}
+.sortie-buttons .launch{gap:.42em;letter-spacing:.04em}
+.online .topbar{gap:2vw}
+.room-label,.duel-title small,.duel-name small{font:700 clamp(12px,1.1vw,19px) var(--mono);letter-spacing:.14em;color:#98defd}
+.online button:disabled,.battle button:disabled{cursor:default}
+.online .launch:disabled,.online .friend-link:disabled,.battle .launch:disabled{filter:saturate(.2);opacity:.58}
+.online .room-entry,.online .room-options{background:linear-gradient(150deg,#1b2a3e,#0b131f 78%);border-left:1px solid #6a8caa69;padding:4dvh max(3.2vw,env(safe-area-inset-right)) max(4dvh,env(safe-area-inset-bottom)) 3.2vw;min-height:0}
+.room-entry,.room-entry form{display:flex;flex-direction:column;gap:clamp(8px,2.1dvh,28px);justify-content:center}
+.room-entry form{margin:0}
+.room-entry button,.room-entry input{min-height:clamp(38px,8dvh,78px)}
+.room-entry input{width:100%;border:1px solid #89aec6a1;border-radius:2px;background:#080e18cc;text-align:center;font:bold clamp(22px,5dvh,42px) var(--mono);letter-spacing:.25em;padding:0 0 0 .25em;color:#fff}
+.room-entry input:focus{outline:1px solid #8ce7ff;border-color:#8ce7ff}
+.room-entry input::placeholder{color:#485b70}
+.entry-rule{display:flex;align-items:center;gap:1em;margin:1.5dvh 0;color:#aabbce;font-size:clamp(11px,1vw,16px)}
+.entry-rule:before,.entry-rule:after{content:'';height:1px;background:#91adc653;flex:1}
+.room-entry p,.room-options p,.room-sp,.duel-title p{font-size:clamp(12px,1.04vw,17px);color:#cbdbed;margin:0;line-height:1.5}
+.room-entry a{color:#8adcff}
+.room-entry p{min-height:3em}
+.room-entry .room-error{color:#ffb88a}
+.lineup{isolation:isolate;position:relative;overflow:hidden;min-height:0;background:#101a2b}
+.lineup .scenery{opacity:.58}
+.duelist:after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(transparent 35%,#060c1b58 55%,#030a17e6 80%,#030a17 93%)}
+.duelist{position:absolute;width:56%;inset:0 auto 0 0;display:flex;align-items:center;justify-content:center;background:linear-gradient(120deg,#175ca55c,#5cd1ff75);clip-path:polygon(0 0,100% 0,78% 100%,0 100%)}
+.duelist.rival{left:auto;right:0;background:linear-gradient(-120deg,#731d3459,#ff573c61);clip-path:polygon(22% 0,100% 0,100% 100%,0 100%)}
+.duelist img{position:absolute;top:9%;height:88%;width:100%;object-fit:cover;object-position:45% center;filter:drop-shadow(0 6px 10px #06142866)}
+.duelist.ally img{transform:scaleX(-1)}
+.duelist.absent img{opacity:.6;filter:brightness(.06)}
+.lineup:before{content:'';position:absolute;top:-5%;height:110%;left:50%;width:2px;background:white;box-shadow:0 0 14px 2px #ddf4ff;z-index:1;transform:skewX(-8deg);mask-image:linear-gradient(transparent,#000 30%,white 55%,transparent 85%)}
+.versus{position:absolute;top:47%;left:50%;transform:translate(-50%,-50%) skew(-9deg);z-index:2;color:white;text-shadow:0 4px 0 #273146,0 4px 19px #060918;font:italic 1000 clamp(42px,6.8vw,120px)/1 Arial,sans-serif;letter-spacing:-.09em}
+.duel-title,.duel-name{position:absolute;bottom:7%;left:max(3vw,env(safe-area-inset-left));z-index:3;text-shadow:0 2px 5px #08121f}
+.duel-title h1{color:#fff;margin:.1em 0 .2em;font-size:clamp(28px,3.9vw,74px);letter-spacing:.05em;line-height:1.2}
+.duel-name{display:grid;gap:.44em}
+.rival .duel-name{text-align:right;left:auto;right:3vw}
+.rival .duel-name small{color:#ffac91}
+.duel-name strong{font-size:clamp(18px,2.36vw,44px);letter-spacing:.035em}
+.duel-name span{font-size:clamp(12px,1.12vw,20px);color:#cbddf3}
+.duel-name .confirmed{color:#65f9d4}
+.confirmed:before{content:'✓ ';font-weight:900}
+.invite{display:flex;align-items:center;gap:2vw;margin-left:auto;position:relative}
+.invite button{gap:.6em;font-size:clamp(12px,1.02vw,18px);color:#c7eaff;height:34px}
+.invite small{font-size:inherit}
+.invite strong{font:bold clamp(21px,2vw,34px) var(--mono);letter-spacing:.12em;color:white}
+.invite button+button{border:1px solid #7da5be90;padding:0 .9em;border-radius:2px;background:#21374e}
+.invite span{position:absolute;z-index:6;background:#b5e8ff;top:105%;right:0;color:#08192b;padding:6px 12px;font-size:13px}
+.room-options{display:grid;grid-template-rows:minmax(0,1.25fr) minmax(0,1fr) auto minmax(40px,.5fr);gap:3dvh}
+.room-sp b{color:#ffac74;font:italic bold 1.1em var(--mono);margin-right:.3em}
+.room-options .choices button:disabled:not([aria-pressed=true]){filter:brightness(.53)}
+.room-options .choices button:disabled{transform:none}
+@media(hover:hover){
+  .friend-link:hover:enabled,.invite button:hover{color:#fff;filter:brightness(1.3)}
+}
+@media(max-height:650px),(max-width:910px){
+  .online .room-entry,.online .room-options{padding:3dvh max(2.4vw,env(safe-area-inset-right)) max(3dvh,env(safe-area-inset-bottom)) 2.4vw}
+  .room-options{gap:2.35dvh;grid-template-rows:minmax(0,1.25fr) minmax(0,1fr) auto minmax(36px,.5fr)}
+  .entry-rule{margin:0}
+  .room-entry,.room-entry form{gap:1.9dvh}
+  .online .room-entry p,.room-options p,.room-sp,.duel-title p{font-size:11px}
+  .duel-name{gap:2px}
+  .room-entry p{min-height:1.5em}
+  .sortie-buttons .launch,.sortie-buttons .friend-link{font-size:clamp(12px,1.95vw,15px)}
+}
+@media(max-width:730px){
+  .online .room-label{display:none}
+  .invite small{display:none}
+  .invite button+button{padding:0 .4em;font-size:11px}
+  .invite button{gap:3px}
+  .sortie-buttons .launch svg{width:14px}
+}
+@media(max-height:375px) and (orientation:landscape){
+  .online .room-entry,.online .room-options{padding-block:7px max(7px,env(safe-area-inset-bottom))}
+  .room-entry button,.room-entry input{min-height:35px}
+  .room-options{gap:1.5dvh}
+}
+@media(orientation:portrait){
+  .online .sortie-body{grid-template-rows:40% 60%;min-height:650px}
+  .online .room-entry,.online .room-options{padding:12px 5vw max(12px,env(safe-area-inset-bottom));gap:12px}
+  .online .room-entry button,.online .room-entry input{min-height:46px}
+  .online .room-entry form{gap:10px}
+  .invite button+button{max-width:85px}
+  .invite strong{font-size:18px}
+  .duel-title h1{font-size:27px}
+  .online .topbar{padding-inline:9px}
+}
+@media(max-height:290px) and (orientation:landscape){
+  .sortie.online{overflow:auto}
+  .online .sortie-body{min-height:255px}
+}
+@media(min-aspect-ratio:23/10){
+  .duelist img{object-fit:contain;top:0;height:100%}
+}

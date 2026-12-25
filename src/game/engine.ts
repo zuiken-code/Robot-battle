@@ -7,6 +7,8 @@ import { clamp, limit, radius, wrap, flightBounds, type Outcome, type Setup } fr
 import { audioFrame, sound } from './sound'
 import { optics,reflections } from './optics'
 import { missileReload } from './match'
+import type { RoomLink } from './room'
+import { pilots } from './settings'
 import { sortie } from './launch'
 
 export interface Status {
@@ -105,13 +107,14 @@ export function showcase(canvas:HTMLCanvasElement,index:number){
   }
 }
 
-export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onState:(s:Status)=>void){
+export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onState:(s:Status)=>void,online?:RoomLink){
   const renderer=createRenderer(canvas)
   const {scene,updateField,obstacles,sky}=arena(setup.stage)
   const camera=new T.PerspectiveCamera(53,1,.15,545)
   const game=new Match(setup)
+  if(online)game.setOpponent(setup.cpu,online.seat)
   const me=newRig(scene,setup.player,setup.stage===0)
-  const rivals=game.foes.map(({id})=>newRig(scene,id+3,setup.stage===0))
+  const rivals=game.foes.map(({id})=>newRig(scene,online?id:id+3,setup.stage===0))
   let cockpit=setup.cockpit
   let cinematic:ReturnType<typeof sortie>|null=sortie(scene,camera,me.root,setup,sky)
   let introAge=0,lesson=0
@@ -120,7 +123,7 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
   const light=new T.PointLight(0xff6091,0,14)
   scene.add(light)
   let paused=false,frame=0,prev=0,dead=false,lastHud=0
-  let countdown=.55,ending=0,shake=0,lastHit=0,lastDamage=0,sum=0,combo=0
+  let countdown=online?-1:.55,ending=0,shake=0,lastHit=0,lastDamage=0,sum=0,combo=0
   const [floor,ceiling]=flightBounds(setup.stage)
   let close=0,elevation=0
   const rigBasis=new T.Quaternion(),frameAngles=new T.Euler(0,0,0,'YXZ')
@@ -171,7 +174,11 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
       const rig=rivals[i],p=fighter.p
       rig.root.visible=!cinematic&&fighter.hp>0
       const pitch=Math.atan2(playerPos.y-p.y,Math.max(3,Math.hypot(p.x-playerPos.x,p.z-playerPos.z)))
-      rig.pose(fighter,age,0,slash,warning,false,0,pitch)
+      const other=online?.rival
+      const ability=other?.special??0
+      const firing=ability>0?Math.min(1,(pilots[setup.cpu].duration-ability)*3.34,ability*4.9):0
+      const rack=clamp(((other?.missileWait??0)-missileReload+.92)*4,0,1)
+      rig.pose(fighter,age,firing,slash,warning,false,rack,pitch)
       if(rig.muzzle)rig.muzzle.getWorldPosition(muzzles[i])
       else muzzles[i].copy(p)
     })
@@ -297,6 +304,11 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
         cinematic.dispose()
         cinematic=null
       }
+    }else if(online&&!game.result){
+      online.loaded()
+      if(countdown!==0&&online.count===0)sound('start')
+      countdown=online.count
+      online.update(game,input)
     }else if(countdown>0){
       countdown=Math.max(0,countdown-dt)
       if(!countdown&&!setup.launch) sound('start')

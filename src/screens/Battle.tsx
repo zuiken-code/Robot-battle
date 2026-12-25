@@ -6,6 +6,7 @@ import { controls, missileReload, dodgeWindow, boostReload, boostKey } from '../
 import { battle, type Status } from '../game/engine'
 import { difficulties, enemies, pilots, portrait, stages, type Setup } from '../game/settings'
 import { roster } from '../model/roster'
+import type { RoomLink } from '../game/room'
 import { Guide } from './Sortie'
 
 const axes=['ascend','boostRight','dive','boostLeft'] as const
@@ -24,22 +25,22 @@ function lesson(s:Status){
   return '操作訓練完了　残りの敵を撃破せよ'
 }
 
-interface Props { setup:Setup;advance:(cockpit:boolean)=>void;home:()=>void;retry:()=>void;mute:boolean;toggle:()=>void }
+interface Props { online?:RoomLink; rematch?:boolean; rivalReady?:boolean; disconnected?:string; setup:Setup;advance:(cockpit:boolean)=>void;home:()=>void;retry:()=>void;mute:boolean;toggle:()=>void }
 type Touch=React.PointerEvent<HTMLElement>
 const clock=(s:number)=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')
 
-function Health({value,max,index}:{value:number;max:number;index:number}){
-  return <div className={'health '+(index>=3?'cpu':'pilot')}>
+function Health({value,max,index,opponent=false}:{value:number;max:number;index:number;opponent?:boolean}){
+  return <div className={'health '+(opponent||index>=3?'cpu':'pilot')}>
     <div className="avatar"><img src={portrait(index)} alt=""/></div>
     <div className="vitals">
-      <div className="callsign"><strong>{index<3?'YOU':'CPU'}</strong> {roster[index].name}</div>
+      <div className="callsign"><strong>{opponent?'RIVAL':index<3?'YOU':'CPU'}</strong> {roster[index].name}</div>
       <div className="track"><div style={{width:100*value/max+'%'}}/></div>
       <div className="hp-num">HP <b>{value}</b> / {max}</div>
     </div>
   </div>
 }
 
-export function Battle({setup,home,retry,mute,toggle,advance}:Props){
+export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,rivalReady,disconnected}:Props){
   const canvas=useRef<HTMLCanvasElement>(null)
   const joystick=useRef<HTMLSpanElement>(null)
   const stickId=useRef(-1)
@@ -57,7 +58,7 @@ export function Battle({setup,home,retry,mute,toggle,advance}:Props){
   const messageTimer=useRef(0)
   const spec=pilots[setup.player],opponent=enemies[s?.id??setup.cpu]
   const mission=missions[setup.stage]
-  const next=s?.outcome==='win'&&setup.stage<missions.length-1
+  const next=!online&&s?.outcome==='win'&&setup.stage<missions.length-1
   const incoming=!!s?.incoming
   const urgent=!!s&&incoming&&s.incoming<=dodgeWindow+.14
   const stopped=pause||portraitMode
@@ -65,7 +66,7 @@ export function Battle({setup,home,retry,mute,toggle,advance}:Props){
 
   useEffect(()=>{
     let active=true
-    try{ref.current=battle(canvas.current!,setup,input.current,set)}
+    try{ref.current=battle(canvas.current!,setup,input.current,set,online)}
     catch(err){console.error(err);queueMicrotask(()=>{if(active)fail(true)})}
     const hidden=()=>{if(document.hidden)hold(true)}
     const resize=()=>orient(innerHeight>innerWidth)
@@ -78,9 +79,9 @@ export function Battle({setup,home,retry,mute,toggle,advance}:Props){
       document.removeEventListener('visibilitychange',hidden)
       window.removeEventListener('resize',resize)
     }
-  },[setup])
+  },[setup,online])
   useEffect(()=>{
-    ref.current?.pause(stopped)
+    ref.current?.pause(stopped&&!online)
     const action=input.current
     const keys=new Set<string>()
     function update(){
@@ -111,7 +112,7 @@ export function Battle({setup,home,retry,mute,toggle,advance}:Props){
         keys.add(e.code)
         if(e.code==='KeyE')action.special=true
         if(e.code==='KeyQ')action.missile=true
-        if(e.code==='KeyR')action.cycle=true
+        if(e.code==='KeyR')action[online?'reset':'cycle']=true
         if(e.code==='KeyV')ref.current?.changeView()
         if(e.code==='Enter'&&ref.current){
           ref.current.skip()
@@ -140,7 +141,7 @@ export function Battle({setup,home,retry,mute,toggle,advance}:Props){
       window.removeEventListener('keyup',key)
       window.removeEventListener('blur',clear)
     }
-  },[stopped,finished,guide])
+  },[stopped,finished,guide,online])
 
   function stick(e:Touch){
     if(stickId.current!==e.pointerId)return
@@ -200,9 +201,9 @@ export function Battle({setup,home,retry,mute,toggle,advance}:Props){
     }else input.current.special=true
   }
   const ready=!!s&&s.sp>=100
-  const alert=s?.incoming?(urgent?'今だ！　矢印で回避':'追尾ミサイル接近　'+s.incoming.toFixed(1)+' s'):s?.evaded?'回避成功':s?.slash?'突進！':s?.charging?opponent.weapon+' 警戒':s?.blocked?'遮蔽物あり':s?.boundary?'戦闘エリア端':s?.ceiling?'高度上限':s?.grounded?'降下限界':notice
+  const alert=s?.incoming?(urgent?'今だ！　矢印で回避':'追尾ミサイル接近　'+s.incoming.toFixed(1)+' s'):s?.evaded?'回避成功':online?.rival?.special?'相手が必殺技を発動':s?.slash?'突進！':s?.charging?opponent.weapon+' 警戒':s?.blocked?'遮蔽物あり':s?.boundary?'戦闘エリア端':s?.ceiling?'高度上限':s?.grounded?'降下限界':notice
   function target(){
-    if(!s?.locked)input.current.reset=true
+    if(online||!s?.locked)input.current.reset=true
     else input.current.cycle=true
   }
   return <div className="battle" onContextMenu={e=>e.preventDefault()}>
@@ -213,8 +214,10 @@ export function Battle({setup,home,retry,mute,toggle,advance}:Props){
       onLostPointerCapture={e=>{if(e.pointerId===drag.current.id){drag.current.id=-1;input.current.looking=false}}}/>
     {s?.intro&&<div className="intro">
       <div className="intro-copy" style={{opacity:setup.launch?Math.min(1,Math.max(0,(s.progress-.846)*13)):1}}>
-        <small>MISSION 0{setup.stage+1}　/　{mission.en}</small>
-        <h2>{mission.title}</h2><p>{mission.order}</p>
+        {online?<><small>FRIEND BATTLE　/　{stages[setup.stage].en}</small>
+          <h2>{roster[setup.player].name}　VS　{roster[setup.cpu].name}</h2></>:<>
+          <small>MISSION 0{setup.stage+1}　/　{mission.en}</small>
+          <h2>{mission.title}</h2><p>{mission.order}</p></>}
       </div>
       <button onClick={()=>ref.current?.skip()} className="skip" aria-label="出撃演出をスキップ">SKIP <Icon name="right"/></button>
       <div className="intro-progress" style={{width:100*s.progress+'%'}}/>
@@ -223,10 +226,10 @@ export function Battle({setup,home,retry,mute,toggle,advance}:Props){
       {s.cockpit&&<Cockpit s={s} unit={setup.player}/>}
       <div className="damage" style={{opacity:s.hurt*2.48}}/>
       <div className="fight-info">
-        <button aria-label="一時停止" onClick={()=>hold(true)}><Icon name="pause"/></button>
+        <button aria-label={online?'対戦メニュー':'一時停止'} onClick={()=>hold(true)}><Icon name="pause"/></button>
         <Health value={s.hp} max={spec.hp} index={setup.player}/>
-        <div className={'clock '+(s.timer<11?'late':'')}>{clock(s.timer)}<small>ST {setup.stage+1}　敵 {s.remaining}/{s.count}</small></div>
-        <Health value={s.enemy} max={s.enemyMax} index={s.id+3}/>
+        <div className={'clock '+(s.timer<11?'late':'')}>{clock(s.timer)}<small>{online?'ONLINE':<>ST {setup.stage+1}　敵 {s.remaining}/{s.count}</>}</small></div>
+        <Health value={s.enemy} max={s.enemyMax} index={online?s.id:s.id+3} opponent={!!online}/>
         <button onClick={toggle} aria-label={mute?'音をオン':'音をオフ'}><Icon name={mute?'mute':'sound'}/></button>
       </div>
       <button className="view-key" aria-label={s.cockpit?'三人称視点に切替':'コックピット視点に切替'} onClick={()=>ref.current?.changeView()}>
@@ -237,10 +240,10 @@ export function Battle({setup,home,retry,mute,toggle,advance}:Props){
       {s.contacts.map(c=><div key={c.id} className={'contact '+(c.alert?'danger':'')} style={{left:c.x+'%',top:c.y+'%'}}/>)}
       {s.enemy>0 && s.inView?<div className={'target '+(s.charging?'danger ':s.blocked?'occluded ':'')+(s.hit?'confirm':'')}
         style={{left:s.targetX+'%',top:s.targetY+'%',width:Math.min(24,Math.max(8,513/(s.range+10)))+'dvh'}}>
-        <i/><i/><i/><i/><em>{s.locked?roster[s.id+3].serial:'CPU'}</em>
+        <i/><i/><i/><i/><em>{s.locked?roster[online?s.id:s.id+3].serial:online?'RIVAL':'CPU'}</em>
         <div>{s.range} m</div>
         {s.hit>0&&<b>−{s.total}</b>}
-      </div>:s.enemy>0&&<span className={'direction '+(s.indicator>0?'east':'west')}><Icon name={s.indicator>0?'right':'left'}/> CPU</span>}
+      </div>:s.enemy>0&&<span className={'direction '+(s.indicator>0?'east':'west')}><Icon name={s.indicator>0?'right':'left'}/> {online?'RIVAL':'CPU'}</span>}
       <div className="aim-dot"/>
       <div className="speed-tape"><span>SPD</span><b>{String(Math.round(s.speed*3.6)).padStart(3,'0')}</b> km/h</div>
       <div className={'alt-readout '+(s.vertical>1?'rising':s.vertical< -1?'falling':'')}>
@@ -249,11 +252,11 @@ export function Battle({setup,home,retry,mute,toggle,advance}:Props){
         <strong>{s.alt.toFixed(1)}<span> m</span></strong></div>
       </div>
       <div className="track-mode">{s.locked?(s.blocked?'BLOCKED':'LOCKED'):'MANUAL'}</div>
-      {s.countdown>0&&<div className="ready-call">READY</div>}
+      {s.countdown!==0&&<div className="ready-call">{online?s.countdown<1?'出撃待ち':Math.ceil(s.countdown):'READY'}</div>}
       {!s.countdown&&s.elapsed<.64&&<div className="ready-call go">GO</div>}
       {!!alert&&<div className={'warning '+(urgent||s.charging||s.slash?'hot':s.evaded?'success':'')}>{alert}</div>}
       {s.special>0?<div className={'tech '+(alert?'under':'')}>{spec.special}<span style={{width:100*s.special/spec.duration+'%'}}/></div>:
-        setup.stage===0&&s.elapsed>.7&&!alert&&<div className="lesson"><b>訓練</b>{lesson(s)}</div>}
+        !online&&setup.stage===0&&s.elapsed>.7&&!alert&&<div className="lesson"><b>訓練</b>{lesson(s)}</div>}
       <div className="stick" role="application" aria-label="移動スティック"
         onPointerDown={e=>{if(stickId.current!==-1)return
           stickId.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);stick(e)}}
@@ -263,7 +266,7 @@ export function Battle({setup,home,retry,mute,toggle,advance}:Props){
       <div className={'weapons '+(urgent?'evade ':s.boost?'thrust ':s.boostWait?'recover ':'')}>
         {axes.map(boostButton)}
         <div className="cooldown" style={{'--fuel':(100-100*s.boostWait/boostReload)+'%'} as React.CSSProperties}/>
-        <button className={'lock-key '+(s.locked?'tracking':'')} aria-label="照準・敵を切替" onPointerDown={target} onClick={e=>{if(!e.detail)target()}}><Icon name="lock"/></button>
+        <button className={'lock-key '+(s.locked?'tracking':'')} aria-label={online?'再捕捉':'照準・敵を切替'} onPointerDown={target} onClick={e=>{if(!e.detail)target()}}><Icon name="lock"/></button>
         <button className={'salvo-key '+(s.missile?'loading':'')} aria-label="誘導ミサイル" onPointerDown={launch}
           onClick={e=>{if(!e.detail)launch()}} aria-disabled={!!s.missile}
           style={{'--reload':(100-100*s.missile/missileReload)+'%'} as React.CSSProperties}>
@@ -282,14 +285,20 @@ export function Battle({setup,home,retry,mute,toggle,advance}:Props){
     {!s&&!failed&&<div className="loadtext">戦場を準備中…</div>}
     {failed?<div className="cover"><section className="dialog"><h2>3D画面を初期化できませんでした</h2><p>WebGL 2 が使えるブラウザで開いてください。</p><button className="launch" onClick={home}>出撃設定に戻る</button></section></div>:
       finished&&s?<div className="cover"><section className="dialog result">
-        <div className="marker">MISSION 0{setup.stage+1}　/　{mission.title}</div>
-        <h2>{s.outcome==='win'?(next?'VICTORY':'MISSION CLEAR'):s.outcome==='lose'?'DEFEAT':'DRAW'}</h2>
-        <p>{s.timer===0?'時間切れ・残りHPの割合で判定　':''}{s.outcome==='win'?mission.report:s.outcome==='lose'?'護衛失敗。再出撃してください。':'引き分け'}</p>
-        <div className="score"><span>自機 HP　{Math.round(s.hp/spec.hp*100)}%</span><span>撃破　{s.count-s.remaining} / {s.count}</span><span>{clock(Math.floor(s.elapsed))}</span></div>
-        <div className="dialog-actions"><button onClick={home}>出撃設定へ</button><button className="launch" onClick={()=>next?advance(s.cockpit):retry()}>{next?'次のステージへ':'再戦'} <Icon name="right"/></button></div>
+        <div className="marker">{online?'FRIEND BATTLE　/　'+stages[setup.stage].name:<>MISSION 0{setup.stage+1}　/　{mission.title}</>}</div>
+        <h2>{s.outcome==='win'?(online||next?'VICTORY':'MISSION CLEAR'):s.outcome==='lose'?'DEFEAT':'DRAW'}</h2>
+        <p>{s.timer===0?'時間切れ・残りHPの割合で判定　':''}{online?(s.outcome==='win'?'対戦に勝利しました':s.outcome==='lose'?'対戦に敗れました':'引き分け'):s.outcome==='win'?mission.report:s.outcome==='lose'?'護衛失敗。再出撃してください。':'引き分け'}</p>
+        {!disconnected&&(rematch||rivalReady)&&<p>{rematch?'相手の再戦待ち':'相手が再戦を希望しています'}</p>}
+        {disconnected&&<p>{disconnected}</p>}
+        <div className="score"><span>自機 HP　{Math.round(s.hp/spec.hp*100)}%</span><span>{online?'相手 HP　'+Math.round(s.enemy/s.enemyMax*100)+'%':<>撃破　{s.count-s.remaining} / {s.count}</>}</span><span>{clock(Math.floor(s.elapsed))}</span></div>
+        <div className="dialog-actions"><button onClick={home}>{online?'退室':'出撃設定へ'}</button>{!disconnected&&<button className="launch" onClick={()=>next?advance(s.cockpit):retry()}>{rematch?'再戦を取り消す':next?'次のステージへ':'再戦'} <Icon name="right"/></button>}</div>
       </section></div>:
-      portraitMode?<div className="cover"><section className="dialog"><h2>横向きでプレイ</h2><p>スマホを横向きにすると対戦を開始・再開します。</p><button className="launch" onClick={home}>出撃設定へ</button></section></div>:
-      pause&&<div className="cover"><section className="dialog">
+      portraitMode?<div className="cover"><section className="dialog"><h2>横向きでプレイ</h2><p>{online?'試合は進行中です。スマホを横向きにしてください。':'スマホを横向きにすると対戦を開始・再開します。'}</p><button className="launch" onClick={home}>出撃設定へ</button></section></div>:
+      pause&&online?<div className="cover"><section className="dialog">
+        <div className="marker">ONLINE　/　{stages[setup.stage].name}</div><h2>対戦メニュー</h2>
+        <p>メニューを開いている間も試合は進みます。退室すると対戦を終了します。</p>
+        <div className="dialog-actions"><button onClick={home}>退室する</button><button className="launch" onClick={()=>hold(false)}>対戦に戻る</button></div>
+      </section></div>:pause&&<div className="cover"><section className="dialog">
         <div className="marker">PAUSED</div><h2>一時停止</h2>
         <p>{roster[setup.player].name}　/　{stages[setup.stage].name}　/　{difficulties[setup.level].label}</p>
         <button className="launch" onClick={()=>hold(false)}><Icon name="play"/>再開</button>

@@ -94,6 +94,7 @@ export class Match {
   private verticalKey=0
   private thrust=0
   private thrustTime=0
+  private rival?:Match
 
   constructor(setup:Setup){
     this.setup=setup
@@ -115,6 +116,45 @@ export class Match {
       this.cover.push(tower)
       this.solids.push(tower,plant)
     }
+  }
+
+  /** A duel contains one human target. Neither seat runs the campaign AI. */
+  setOpponent(id:number,seat:number){
+    this.foes=[opponent(this.setup.stage,0)]
+    this.foes[0].id=id
+    this.foes[0].fighter=unit(seat===0?-20:20,this.player.p.y,pilots[id].hp)
+    this.targetIndex=0
+    this.player.p.z=seat===0?20:-20
+    this.player.face=this.cameraYaw=seat===0?0:Math.PI
+    this.range=40
+  }
+
+  static versus(stage:number,first:number,second:number):[Match,Match]{
+    const make=(player:number,cpu:number,seat:number)=>{
+      const game=new Match({player,cpu,stage,level:1,cockpit:false,launch:1})
+      game.setOpponent(cpu,seat)
+      return game
+    }
+    const a=make(first,second,0),b=make(second,first,1)
+    a.rival=b
+    b.rival=a
+    a.foes[0].fighter=b.player
+    b.foes[0].fighter=a.player
+    return [a,b]
+  }
+
+  static stepDuel(games:[Match,Match],inputs:[Controls,Controls],dt:number){
+    const [a,b]=games
+    if(a.result||b.result)return
+    a.incoming=b.incoming=0
+    a.fly(inputs[0],dt)
+    b.fly(inputs[1],dt)
+    a.separate(a.player,b.player)
+    // Both pilots can fire on the same tick, including mutual knockouts.
+    a.attack(inputs[0],dt)
+    b.attack(inputs[1],dt)
+    a.finish()
+    b.finish()
   }
 
   private cycleTarget(){
@@ -240,6 +280,10 @@ export class Match {
     const yours=victim===this.player
     this.cue(yours?'hurt':'hit',victim.p,yours?0xff643c:0xffc251,amount)
     if(!this.special) this.gain(amount*(yours?.035:.024))
+    if(this.rival&&!yours){
+      this.rival.cue('hurt',victim.p,0xff643c,amount)
+      if(!this.rival.special)this.rival.gain(amount*.035)
+    }
     if(!victim.hp){
       this.cue('explode',victim.p,0xff7625)
       const foe=this.foes.find(entry=>entry.fighter===victim)
@@ -270,7 +314,7 @@ export class Match {
     this.shotWait=pilot.interval
     p.kick=.196
     const foe=this.foes[this.targetIndex]
-    if(foe.evadeWait<=0 && Math.random()<this.ai.dodge){
+    if(!this.rival&&foe.evadeWait<=0 && Math.random()<this.ai.dodge){
       foe.evasion=.36
       foe.evadeWait=1.08
       foe.direction*=-1
@@ -412,16 +456,17 @@ export class Match {
     const speed=shot.cpu?33:19+28*clamp(rocket.age/.52,0,1)
     const d=shot.p.distanceTo(target.p)
     const free=Math.max(0,rocket.guideAfter-rocket.age)
-    if(shot.cpu){
+    const defender=shot.cpu?this:this.rival
+    if(defender){
       const intercept=shot.p.clone().addScaledVector(shot.v,free)
       const eta=free+Math.max(.001,(intercept.distanceTo(target.p)-1.78)/speed)
-      if(this.boost>0&&eta<=dodgeWindow&&!this.obstruct(shot.p,target.p)){
+      if(defender.boost>0&&eta<=dodgeWindow&&!this.obstruct(shot.p,target.p)){
         // The seeker loses its target during the last instant of the dodge.
         // Continue on the pre-dodge vector instead of turning back around.
         rocket.missed=true
-        shot.v.subVectors(target.p,shot.p).normalize().multiplyScalar(speed).addScaledVector(this.impulse,-14)
+        shot.v.subVectors(target.p,shot.p).normalize().multiplyScalar(speed).addScaledVector(defender.impulse,-14)
         shot.life=Math.min(shot.life,.47)
-        this.evaded=.74
+        defender.evaded=.74
         return
       }
     }
@@ -435,7 +480,6 @@ export class Match {
 
   private advanceShots(dt:number){
     const ray=new Ray()
-    this.incoming=0
     for(let i=this.shots.length-1;i>=0;i--){
       const shot=this.shots[i]
       const target=shot.cpu?this.player:shot.seek?.hp?shot.seek:this.cpu
@@ -464,11 +508,12 @@ export class Match {
       else if(stop&&!shot.rocket)this.cue('block',stop,shot.color)
       if(stop||victim||shot.life<=0){this.shots.splice(i,1);continue}
       shot.p.copy(next)
-      if(shot.cpu&&shot.rocket&&!shot.rocket.missed){
+      const defender=shot.cpu?this:this.rival
+      if(defender&&shot.rocket&&!shot.rocket.missed){
         const free=Math.max(0,shot.rocket.guideAfter-shot.rocket.age)
         const intercept=shot.p.clone().addScaledVector(shot.v,free)
-        const eta=free+Math.max(.001,(intercept.distanceTo(this.player.p)-1.78)/33)
-        this.incoming=Math.min(this.incoming||Infinity,eta)
+        const eta=free+Math.max(.001,(intercept.distanceTo(defender.player.p)-1.78)/(shot.cpu?33:47))
+        defender.incoming=Math.min(defender.incoming||Infinity,eta)
       }
     }
   }
@@ -582,8 +627,7 @@ export class Match {
     }
   }
 
-  step(input:Controls,dt:number){
-    if(this.result)return
+  private fly(input:Controls,dt:number){
     this.time+=dt
     if(input.cycle||!this.cpu.hp)this.cycleTarget()
     input.cycle=false
@@ -616,6 +660,13 @@ export class Match {
     desired.y=this.verticalFlight(input,dt)
     this.thrusters(input,desired,dt)
     this.move(p,desired,dt,this.boostWait>boostReload-.32||this.special>0)
+  }
+
+  step(input:Controls,dt:number){
+    if(this.result)return
+    this.incoming=0
+    this.fly(input,dt)
+    const p=this.player
     for(let i=0;i<this.foes.length;i++){
       const foe=this.foes[i]
       if(!foe.fighter.hp)continue
@@ -623,6 +674,12 @@ export class Match {
       for(let j=0;j<i;j++)if(this.foes[j].fighter.hp)this.separate(foe.fighter,this.foes[j].fighter)
       this.separate(p,foe.fighter)
     }
+    this.attack(input,dt)
+    this.finish()
+  }
+
+  private attack(input:Controls,dt:number){
+    const p=this.player
     this.range=p.p.distanceTo(this.cpu.p)
     this.blocked=!!this.obstruct(p.p,this.cpu.p)
     this.beams.length=0
@@ -633,6 +690,10 @@ export class Match {
     this.advanceShots(dt)
     if(!this.cpu.hp)this.cycleTarget()
 
+  }
+
+  private finish(){
+    const p=this.player
     const living=this.foes.some(foe=>foe.fighter.hp>0)
     if(p.hp<=0||!living||this.time>=limit){
       const remaining=this.foes.reduce((sum,foe)=>sum+foe.fighter.hp,0)

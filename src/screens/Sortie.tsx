@@ -44,8 +44,8 @@ export function Guide({onClose}:{onClose:()=>void}){
   </section></div>
 }
 
-type Props={setup:Setup;choose:(setup:Setup)=>void; start:()=>void; hangar:()=>void; mute:boolean;toggle:()=>void}
-export function Sortie({setup,choose,start,hangar,mute,toggle}:Props){
+type Props={online:()=>void; setup:Setup;choose:(setup:Setup)=>void; start:()=>void; hangar:()=>void; mute:boolean;toggle:()=>void}
+export function Sortie({online,setup,choose,start,hangar,mute,toggle}:Props){
   const [help,setHelp]=useState(false)
   const unit=roster[setup.player],skill=pilots[setup.player]
   const mission=missions[setup.stage]
@@ -110,7 +110,14 @@ export function Sortie({setup,choose,start,hangar,mute,toggle}:Props){
             </div>
           </div>
         </div>
-        <button className="launch" onClick={start}>出撃する <Icon name="right"/></button>
+        <div className="sortie-buttons">
+          <button className="friend-link" onClick={online}>
+            <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" aria-hidden="true">
+              <circle cx="9" cy="8" r="4"/><path d="M2 21v-3q0-4 7-4t7 4v3M16 4a4 4 0 0 1 0 8m2 2q4 1 4 4v3"/>
+            </svg>友達と対戦
+          </button>
+          <button className="launch" onClick={start}>出撃する <Icon name="right"/></button>
+        </div>
       </section>
     </div>
     {help&&<Guide onClose={()=>setHelp(false)}/>}
