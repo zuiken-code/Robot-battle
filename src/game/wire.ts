@@ -13,7 +13,7 @@ export function encodeSide(m:Match,key:(s:Shot)=>number){
   const f=m.player
   return {
     p:vec(f.p),v:vec(f.v),face:round(f.face),hp:f.hp,flash:round(f.flash),kick:round(f.kick),stride:round(f.stride),
-    sp:round(m.sp),special:round(m.special),missileWait:round(m.missileWait),
+    sp:round(m.sp),special:round(m.special),trackingBurst:m.trackingBurst||undefined,missileWait:round(m.missileWait),
     boost:round(m.boost),boostWait:round(m.boostWait),incoming:round(m.incoming),evaded:round(m.evaded),
     yaw:round(m.cameraYaw),pitch:round(m.pitch),manual:round(m.manual),locked:m.locked,blocked:m.blocked,
     shots:m.shots.map(s=>({id:key(s),p:vec(s.p),v:vec(s.v),color:s.color,homing:s.homing,

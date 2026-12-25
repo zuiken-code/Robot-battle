@@ -4,7 +4,7 @@ export const pilots=[
   {hp:1160,speed:14.8,damage:44,interval:.414,beam:0x31ddff,role:'機動型',special:'テンペスト・サルヴォ',duration:2.04,
     note:'高速旋回しながら、翼から12発の誘導ビームを放つ。'},
   {hp:1420,speed:10.6,damage:91,interval:.714,beam:0x55aaff,role:'火力型',special:'ヘリオス・バースト',duration:1.91,
-    note:'発射前に照準を固定し、7本のビームを一斉照射。'},
+    note:'7本のビームで短時間追尾。ブーストで追尾が切れる。'},
 ] as const
 
 export const enemies=[

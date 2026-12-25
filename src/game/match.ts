@@ -3,8 +3,9 @@ import { altitude, buildings, clamp, difficulties, enemies, flightBounds, flight
 
 export const missileReload=7.5
 export const boostReload=.65
-export const burstWarmup=.61
-const burstLock=.16
+const burstWarmup=.61
+const burstTrackingEnd=burstWarmup+.55
+const burstAimSpeed=18
 export const dodgeWindow=.34
 export const boostKey={boostLeft:1,boostRight:2,ascend:4,dive:8} as const
 export const controls=()=>({
@@ -89,6 +90,8 @@ export class Match {
   private nextThreat=0
   private laser=new V()
   private burstTarget=new V()
+  private burstFocus?:Fighter
+  get trackingBurst(){return !!this.burstFocus}
   private nextVolley=0
   private ticks=0
   private lower:number
@@ -362,6 +365,10 @@ export class Match {
     this.special=this.pilot.duration
     this.nextVolley=.23
     this.ticks=0
+    if(this.setup.player===2){
+      this.burstFocus=this.cpu
+      this.burstTarget.copy(this.cpu.p)
+    }
     this.laser.copy(this.cpu.p).sub(this.player.p).normalize()
     this.cue('charge',this.player.p,this.pilot.beam)
   }
@@ -385,9 +392,18 @@ export class Match {
     }else{
       const tracking=id===0
       const warmup=tracking?.45:burstWarmup
-      // Regulus commits to a world-space point early in the wind-up. Its
-      // muzzles can move, but neither lock-on nor a target switch can retarget it.
-      if(!tracking&&elapsed<=burstLock)this.burstTarget.copy(e.p)
+      // Follow the original target through the first part of the volley.
+      // A boost breaks guidance for this cast. The rays can still be crossed.
+      const focus=this.burstFocus
+      if(focus){
+        if(!focus.hp||this.rival?.boost||elapsed>=burstTrackingEnd){
+          this.burstFocus=undefined
+        }else{
+          const gap=this.burstTarget.distanceTo(focus.p)
+          const follow=Math.min(1-Math.exp(-11*dt),burstAimSpeed*dt/Math.max(.001,gap))
+          this.burstTarget.lerp(focus.p,follow)
+        }
+      }
       if(elapsed>=warmup){
         if(tracking)this.laser.lerp(e.p.clone().sub(p.p).normalize(),1-Math.exp(-dt*13)).normalize()
         const center=tracking?p.p.clone().addScaledVector(this.laser,this.range):this.burstTarget

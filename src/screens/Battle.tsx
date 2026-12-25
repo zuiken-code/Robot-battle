@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { Cockpit } from '../components/Cockpit'
 import { missions } from '../game/story'
-import { controls, missileReload, dodgeWindow, boostReload, boostKey, burstWarmup } from '../game/match'
+import { controls, missileReload, dodgeWindow, boostReload, boostKey } from '../game/match'
 import { battle, type Status } from '../game/engine'
 import { difficulties, enemies, pilots, portrait, stages, type Setup } from '../game/settings'
 import { roster } from '../model/roster'
@@ -229,8 +229,8 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
     }else input.current.special=true
   }
   const ready=!!s&&s.sp>=100
-  const burst=online&&setup.cpu===2&&(online.rival?.special??0)>pilots[2].duration-burstWarmup
-  const alert=burst?'一斉照射！　横か上下にブースト':s?.incoming?(urgent?'今だ！　矢印で回避':'追尾ミサイル接近　'+s.incoming.toFixed(1)+' s'):s?.evaded?'回避成功':online?.rival?.special?'相手が必殺技を発動':s?.slash?'突進！':s?.charging?opponent.weapon+' 警戒':s?.blocked?'遮蔽物あり':s?.boundary?'戦闘エリア端':s?.ceiling?'高度上限':s?.grounded?'降下限界':notice
+  const burst=online?.rival?.trackingBurst
+  const alert=burst?'追尾照射！　ブーストで回避':s?.incoming?(urgent?'今だ！　矢印で回避':'追尾ミサイル接近　'+s.incoming.toFixed(1)+' s'):s?.evaded?'回避成功':online?.rival?.special?(setup.cpu===2?'追尾終了　射線に注意':'相手が必殺技を発動'):s?.slash?'突進！':s?.charging?opponent.weapon+' 警戒':s?.blocked?'遮蔽物あり':s?.boundary?'戦闘エリア端':s?.ceiling?'高度上限':s?.grounded?'降下限界':notice
   function target(){
     if(online||!s?.locked)input.current.reset=true
     else input.current.cycle=true
