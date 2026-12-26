@@ -3,8 +3,10 @@ import { altitude, buildings, clamp, difficulties, enemies, flightBounds, flight
 
 export const missileReload=7.5
 export const boostReload=.65
+const traceWarmup=.45
+const traceTracking=1.75
 const burstWarmup=.61
-const burstTrackingEnd=burstWarmup+.55
+const burstTracking=.55
 const burstAimSpeed=18
 const interceptRange=25
 const interceptRadius=.86
@@ -91,7 +93,6 @@ export class Match {
   private boostKeys=0
   private impulse=new V()
   private nextThreat=0
-  private laser=new V()
   private burstTarget=new V()
   private burstFocus?:Fighter
   get trackingBurst(){return !!this.burstFocus}
@@ -180,7 +181,6 @@ export class Match {
       this.locked=true
       this.range=this.cpu.p.distanceTo(this.player.p)
       this.blocked=!!this.obstruct(this.player.p,this.cpu.p)
-      this.laser.subVectors(this.cpu.p,this.player.p).normalize()
       return
     }
   }
@@ -405,11 +405,10 @@ export class Match {
     this.special=this.pilot.duration
     this.nextVolley=.23
     this.ticks=0
-    if(this.setup.player===2){
+    if(this.setup.player!==1){
       this.burstFocus=this.cpu
       this.burstTarget.copy(this.cpu.p)
     }
-    this.laser.copy(this.cpu.p).sub(this.player.p).normalize()
     this.cue('charge',this.player.p,this.pilot.beam)
   }
   private discharge(dt:number){
@@ -430,13 +429,14 @@ export class Match {
         }
       }
     }else{
-      const tracking=id===0
-      const warmup=tracking?.45:burstWarmup
+      const trace=id===0
+      const warmup=trace?traceWarmup:burstWarmup
+      const trackingEnd=warmup+(trace?traceTracking:burstTracking)
       // Follow the original target through the first part of the volley.
       // A boost breaks guidance for this cast. The rays can still be crossed.
       const focus=this.burstFocus
       if(focus){
-        if(!focus.hp||this.rival?.boost||elapsed>=burstTrackingEnd){
+        if(!focus.hp||this.rival?.boost||elapsed>=trackingEnd){
           this.burstFocus=undefined
         }else{
           const gap=this.burstTarget.distanceTo(focus.p)
@@ -445,12 +445,11 @@ export class Match {
         }
       }
       if(elapsed>=warmup){
-        if(tracking)this.laser.lerp(e.p.clone().sub(p.p).normalize(),1-Math.exp(-dt*13)).normalize()
-        const center=tracking?p.p.clone().addScaledVector(this.laser,this.range):this.burstTarget
+        const center=this.burstTarget
         const front=center.clone().sub(p.p).normalize()
         const across=right(bearing(p.p,center,p.face))
         const reach=center.distanceTo(p.p)
-        const count=tracking?1:7
+        const count=trace?1:7
         for(let i=0;i<count;i++){
           const side=i%2?1:-1
           const slot=Math.ceil(i/2)
@@ -458,17 +457,17 @@ export class Match {
           if(i>0) {
             from.addScaledVector(across,side*[0,2.02,2.78,1.49][slot])
             from.y+=[0,1.93,.49,-.54][slot]
-          }else if(!tracking) from.addScaledVector(across,1.41)
+          }else if(!trace) from.addScaledVector(across,1.41)
           const target=center.clone().addScaledVector(across,side*slot*.213)
           target.y+=i===0?0:[0,.57,.14,-.49][slot]
           const to=from.clone().addScaledVector(target.clone().sub(from).normalize(),Math.min(116,from.distanceTo(target)+Math.min(32,reach*.92)))
           const stop=this.obstruct(from,to)
-          this.beams.push({from,to:stop||to,width:tracking?.79:i===0?.42:.267,
-            color:tracking?0xff2463:[0x3ef7ff,0xff356f,0x60a1ff,0xffb631][slot]})
+          this.beams.push({from,to:stop||to,width:trace?.79:i===0?.42:.267,
+            color:trace?0xff2463:[0x3ef7ff,0xff356f,0x60a1ff,0xffb631][slot]})
         }
-        const tick=tracking?.175:.13
+        const tick=trace?.175:.13
         if(this.ticks===0) this.cue('burst',p.p,pilot.beam)
-        if(elapsed-warmup>=this.ticks*tick && this.ticks<(tracking?20:10)){
+        if(elapsed-warmup>=this.ticks*tick && this.ticks<(trace?20:10)){
           this.ticks++
           // A continuous beam can hit another machine crossing the firing line.
           // Test only the visible length up to the first wall.
@@ -480,11 +479,11 @@ export class Match {
               const delta=beam.to.clone().sub(beam.from)
               const t=clamp(fighter.p.clone().sub(beam.from).dot(delta)/Math.max(.001,delta.lengthSq()),0,1)
               const point=delta.multiplyScalar(t).add(beam.from)
-              if(point.distanceTo(fighter.p)<(tracking?3.28:2.14)&&!this.obstruct(point,fighter.p))hits++
+              if(point.distanceTo(fighter.p)<(trace?3.28:2.14)&&!this.obstruct(point,fighter.p))hits++
             }
             if(hits){
               anyHit=true
-              this.damage(fighter,(tracking?32:68)*hits/count)
+              this.damage(fighter,(trace?32:68)*hits/count)
             }
           }
           if(!anyHit&&this.beams[0].to.distanceTo(p.p)<reach)this.cue('block',this.beams[0].to,pilot.beam)

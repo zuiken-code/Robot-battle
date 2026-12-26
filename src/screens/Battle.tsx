@@ -233,7 +233,7 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
   const ready=!!s&&s.sp>=100
   const burst=online?.rival?.trackingBurst
   const evaded=s?.evaded&&!incoming
-  const alert=burst?'追尾照射！　ブーストで回避':evaded?'回避成功':online?.rival?.special?(setup.cpu===2?'追尾終了　射線に注意':'相手が必殺技を発動'):s?.slash?'突進！':s?.charging?opponent.weapon+' 警戒':s?.blocked?'遮蔽物あり':s?.boundary?'戦闘エリア端':s?.ceiling?'高度上限':s?.grounded?'降下限界':notice
+  const alert=burst?'追尾照射！　ブーストで回避':evaded?'回避成功':online?.rival?.special?(setup.cpu!==1?'追尾終了　射線に注意':'相手が必殺技を発動'):s?.slash?'突進！':s?.charging?opponent.weapon+' 警戒':s?.blocked?'遮蔽物あり':s?.boundary?'戦闘エリア端':s?.ceiling?'高度上限':s?.grounded?'降下限界':notice
   function target(){
     if(online||!s?.locked)input.current.reset=true
     else input.current.cycle=true

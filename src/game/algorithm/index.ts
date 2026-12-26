@@ -48,15 +48,15 @@ export function createAstra(pilot:number,rivalPilot:number,seed=Math.floor(Math.
       reverseAt=time+.44+rng()*.87
     }
 
-    // Slip out of the fan before Regulus releases it. Against sustained fire
-    // break line of sight. Keep a boost in reserve for the end of a salvo.
-    const laser=rivalPilot===0&&!!foe.special
-    const fan=!!foe.trackingBurst
+    // Break guidance first, then steer clear of the remaining beams.
+    const tracking=!!foe.trackingBurst
+    const laser=rivalPilot===0&&tracking
     const ready=me.boostWait===0
     const alarm=me.incoming>0
-    const dodge=ready&&(fan||alarm&&me.incoming<=dodgeWindow*.52)
+    const dodge=ready&&(tracking||alarm&&me.incoming<=dodgeWindow*.52)
     const paths=threats(foe,p)
-    const rays=rivalPilot===2&&!fan?foe.beams.map(ray=>[point(ray.from),point(ray.to)]):[]
+    const rays=tracking?[]:foe.beams.map(ray=>[point(ray.from),point(ray.to)])
+    const clearanceRadius=rivalPilot===0?3.9:2.8
     const late=limit-time<8
     const ahead=me.hp/chassis.hp>foe.hp/pilots[rivalPilot].hp
     const shelter=(laser&&!me.special&&(!late||ahead))||(late&&ahead&&me.hp<300)
@@ -102,9 +102,8 @@ export function createAstra(pilot:number,rivalPilot:number,seed=Math.floor(Math.
       if(dash&&!dodge)value-=alarm?27:laser?2:8
       if(dodge&&!dash)value-=110
       if(dash&&p.distanceTo(mid)<2.5)value-=24
-      // The fan stops steering but remains dangerous if crossed again.
       for(const [a,b] of rays){
-        if(clearance(mid,mid,a,b)<2.8||clearance(end,end,a,b)<2.8){value-=26;break}
+        if(clearance(mid,mid,a,b)<clearanceRadius||clearance(end,end,a,b)<clearanceRadius){value-=26;break}
       }
       for(const shot of paths){
         const r=clearance(p,mid,shot.p,shot.mid)

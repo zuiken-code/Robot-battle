@@ -1,9 +1,9 @@
 export const pilots=[
-  {hp:1600,speed:13.1,damage:65,interval:.56,beam:0xff437b,role:'追尾型',special:'トレースキャノン',duration:3.95,
-    note:'敵を追う大出力ビームを3.5秒間照射。'},
+  {hp:1600,speed:13.1,damage:65,interval:.60,beam:0xff437b,role:'追尾型',special:'トレースキャノン',duration:3.95,
+    note:'3.5秒間照射。前半のみ追尾し、ブーストで解除。'},
   {hp:1160,speed:14.8,damage:44,interval:.414,beam:0x31ddff,role:'機動型',special:'テンペスト・サルヴォ',duration:2.04,
     note:'高速旋回しながら、翼から12発の誘導ビームを放つ。'},
-  {hp:1420,speed:10.6,damage:91,interval:.714,beam:0x55aaff,role:'火力型',special:'ヘリオス・バースト',duration:1.91,
+  {hp:1420,speed:10.6,damage:91,interval:.69,beam:0x55aaff,role:'火力型',special:'ヘリオス・バースト',duration:1.91,
     note:'7本のビームで短時間追尾。ブーストで追尾が切れる。'},
 ] as const
 
