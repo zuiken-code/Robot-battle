@@ -6,6 +6,8 @@ export const boostReload=.65
 const burstWarmup=.61
 const burstTrackingEnd=burstWarmup+.55
 const burstAimSpeed=18
+const interceptRange=25
+const interceptRadius=.86
 export const dodgeWindow=.34
 export const boostKey={boostLeft:1,boostRight:2,ascend:4,dive:8} as const
 export const controls=()=>({
@@ -82,6 +84,7 @@ export class Match {
   boostWait=0
   boost=0
   evaded=0
+  intercepted=0
   range=39
   blocked=false
   locked=true
@@ -157,8 +160,13 @@ export class Match {
     b.fly(inputs[1],dt)
     a.separate(a.player,b.player)
     // Both pilots can fire on the same tick, including mutual knockouts.
-    a.attack(inputs[0],dt)
-    b.attack(inputs[1],dt)
+    a.arm(inputs[0],dt)
+    b.arm(inputs[1],dt)
+    // Resolve both pilots' fire against the same unmoved projectiles.
+    a.fireRifle(inputs[0],dt)
+    b.fireRifle(inputs[1],dt)
+    a.advanceShots(dt)
+    b.advanceShots(dt)
     a.finish()
     b.finish()
   }
@@ -230,6 +238,7 @@ export class Match {
     this.boostWait=Math.max(0,this.boostWait-dt)
     this.boost=Math.max(0,this.boost-dt)
     this.evaded=Math.max(0,this.evaded-dt)
+    this.intercepted=Math.max(0,this.intercepted-dt)
     const keys=+input.boostLeft|(+input.boostRight<<1)|(+input.ascend<<2)|(+input.dive<<3)
     // A tap may start and end between two frames. Consume the edge once.
     const pressed=(keys&~this.boostKeys)|input.boostTap
@@ -307,6 +316,36 @@ export class Match {
     this.shots.push({p:p.clone(),v,life:2.55,damage,cpu,homing,color,seek})
     if(!homing) this.cue(cpu?'enemy':'shot',p,color)
   }
+
+  private hostileRocket(shot:Shot){
+    // CPU shots share this list. In a duel we read the other pilot's list.
+    const hostile=this.rival?!shot.cpu:shot.cpu
+    return hostile&&!shot.rocket?.missed?shot.rocket:undefined
+  }
+
+  private interceptAim(muzzle:V,axis:V,speed:number){
+    let best=Infinity,aim:V|undefined
+    for(const shot of this.rival?.shots??this.shots){
+      const {p,v}=shot,rocket=this.hostileRocket(shot)
+      if(!rocket||rocket.age<rocket.guideAfter)continue
+      const delta=p.clone().sub(this.player.p)
+      const distance=delta.length()
+      if(distance<4||distance>interceptRange||delta.dot(axis)<distance*.84)continue
+      const approach=-delta.dot(v)/distance
+      if(approach<15||distance/approach>=best)continue
+      // Solve |p - muzzle + v*t| = rifleSpeed*t. The beam itself stays straight.
+      delta.subVectors(p,muzzle)
+      const a=speed*speed-v.lengthSq(),b=delta.dot(v)
+      if(a<=0)continue
+      const time=(b+Math.sqrt(b*b+a*delta.lengthSq()))/a
+      const point=p.clone().addScaledVector(v,time)
+      if(this.obstruct(muzzle,point)||this.obstruct(p,point))continue
+      best=distance/approach
+      aim=point
+    }
+    return aim
+  }
+
   private shoot(){
     const {player:p,cpu:e,pilot}=this
     const speed=78
@@ -316,11 +355,12 @@ export class Match {
     const axis=aim.clone().sub(p.p).normalize()
     const muzzle=p.p.clone().addScaledVector(right(p.face),1.42).addScaledVector(axis,1.38)
     muzzle.y+=.04
-    this.launch(this.obstruct(p.p,muzzle)||muzzle,aim,speed,pilot.damage,false,pilot.beam)
+    const intercept=this.locked?this.interceptAim(muzzle,axis,speed):undefined
+    this.launch(this.obstruct(p.p,muzzle)||muzzle,intercept??aim,speed,pilot.damage,false,pilot.beam)
     this.shotWait=pilot.interval
     p.kick=.196
     const foe=this.foes[this.targetIndex]
-    if(!this.rival&&foe.evadeWait<=0 && Math.random()<this.ai.dodge){
+    if(!intercept&&!this.rival&&foe.evadeWait<=0 && Math.random()<this.ai.dodge){
       foe.evasion=.36
       foe.evadeWait=1.08
       foe.direction*=-1
@@ -501,30 +541,66 @@ export class Match {
     if(!shot.cpu||!free)shot.v.setLength(speed)
   }
 
+  private trace(shot:Shot,dt:number){
+    const next=shot.p.clone().addScaledVector(shot.v,dt)
+    const stop=this.obstruct(shot.p,next)
+    const len=shot.p.distanceTo(stop||next)
+    const ray=new Ray(shot.p,shot.v.clone().normalize())
+    const radius=shot.rocket?1.78:shot.cpu?1.97:2.14
+    let victim:Fighter|undefined
+    let first=Infinity
+    for(let j=0;j<(shot.cpu?1:this.foes.length);j++){
+      const body=shot.cpu?this.player:this.foes[j].fighter
+      if(!body.hp||shot.rocket?.missed)continue
+      const reach=ray.direction.dot(body.p.clone().sub(shot.p))
+      if(reach>=first)continue
+      const nearest=ray.at(clamp(reach,0,len),new V())
+      if(nearest.distanceTo(body.p)>=radius||this.obstruct(nearest,body.p))continue
+      first=reach
+      victim=body
+    }
+    return {next,stop,victim}
+  }
+
+  private fireRifle(input:Controls,dt:number){
+    if((input.fire||input.tap)&&this.shotWait<=0)this.shoot()
+    input.tap=false
+    const source=this.rival??this
+    for(const beam of this.shots){
+      if(beam.cpu||beam.homing||beam.rocket)continue
+      let first=Infinity,hit:Shot|undefined
+      for(const shot of source.shots){
+        if(shot.life<=0||!this.hostileRocket(shot))continue
+        // Sweep in the missile's frame so fast crossings between ticks count.
+        const delta=shot.p.clone().sub(beam.p)
+        const relative=beam.v.clone().sub(shot.v)
+        const gap=delta.lengthSq()-interceptRadius**2
+        const closing=delta.dot(relative)
+        const discriminant=closing*closing-relative.lengthSq()*gap
+        if(gap>0&&(closing<=0||discriminant<0))continue
+        const t=gap<=0?0:gap/(closing+Math.sqrt(discriminant))
+        if(t>dt||t>=first)continue
+        const a=this.trace(beam,t),b=source.trace(shot,t)
+        if(a.stop||a.victim||b.stop||b.victim||this.obstruct(a.next,b.next))continue
+        first=t
+        hit=shot
+      }
+      if(!hit)continue
+      this.cue('detonate',hit.p.clone().addScaledVector(hit.v,first),hit.color)
+      this.intercepted=.74
+      beam.life=hit.life=0
+    }
+  }
+
   private advanceShots(dt:number){
-    const ray=new Ray()
     for(let i=this.shots.length-1;i>=0;i--){
       const shot=this.shots[i]
-      const target=shot.cpu?this.player:shot.seek?.hp?shot.seek:this.cpu
-      if(shot.rocket)this.guide(shot,target,dt)
-      else if(shot.homing)shot.v.lerp(target.p.clone().sub(shot.p).normalize().multiplyScalar(61),1-Math.exp(-dt*9))
-      const next=shot.p.clone().addScaledVector(shot.v,dt)
-      const stop=this.obstruct(shot.p,next)
-      const len=shot.p.distanceTo(stop||next)
-      ray.set(shot.p,shot.v.clone().normalize())
-      const radius=shot.rocket?1.78:shot.cpu?1.97:2.14
-      let victim:Fighter|undefined
-      let first=Infinity
-      for(let j=0;j<(shot.cpu?1:this.foes.length);j++){
-        const body=shot.cpu?this.player:this.foes[j].fighter
-        if(!body.hp||shot.rocket?.missed)continue
-        const reach=ray.direction.dot(body.p.clone().sub(shot.p))
-        if(reach>=first)continue
-        const nearest=ray.at(clamp(reach,0,len),new V())
-        if(nearest.distanceTo(body.p)>=radius||this.obstruct(nearest,body.p))continue
-        first=reach
-        victim=body
+      if(shot.life<=0){this.shots.splice(i,1);continue}
+      if(shot.homing&&!shot.rocket){
+        const target=shot.seek?.hp?shot.seek:this.cpu
+        shot.v.lerp(target.p.clone().sub(shot.p).normalize().multiplyScalar(61),1-Math.exp(-dt*9))
       }
+      const {next,stop,victim}=this.trace(shot,dt)
       shot.life-=dt
       if(shot.rocket&&(victim||stop||shot.life<=0))this.cue('detonate',stop||next,shot.color)
       if(victim)this.damage(victim,shot.damage)
@@ -697,24 +773,26 @@ export class Match {
       for(let j=0;j<i;j++)if(this.foes[j].fighter.hp)this.separate(foe.fighter,this.foes[j].fighter)
       this.separate(p,foe.fighter)
     }
-    this.attack(input,dt)
+    this.arm(input,dt)
+    this.fireRifle(input,dt)
+    this.advanceShots(dt)
     this.finish()
   }
 
-  private attack(input:Controls,dt:number){
+  private arm(input:Controls,dt:number){
     const p=this.player
     this.range=p.p.distanceTo(this.cpu.p)
     this.blocked=!!this.obstruct(p.p,this.cpu.p)
     this.beams.length=0
     this.missiles(input,dt)
     if(this.special>0)this.discharge(dt)
-    if((input.fire||input.tap)&&this.shotWait<=0)this.shoot()
-    input.tap=false
-    this.advanceShots(dt)
-    if(!this.cpu.hp)this.cycleTarget()
+    for(const shot of this.shots){
+      if(shot.rocket)this.guide(shot,shot.cpu?this.player:shot.seek?.hp?shot.seek:this.cpu,dt)
+    }
   }
 
   private finish(){
+    if(!this.cpu.hp)this.cycleTarget()
     const p=this.player
     const living=this.foes.some(foe=>foe.fighter.hp>0)
     if(p.hp<=0||!living||this.time>=limit){

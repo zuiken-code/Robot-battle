@@ -155,7 +155,6 @@ export function effects(scene:T.Scene){
   }
 
   function drawShots(game:Match,muzzle:V,muzzles:V[],cockpit=false){
-    motorLight.intensity=0
     for(const s of game.shots){
       if(s.rocket){drawRocket(s);continue}
       const tail=a.copy(s.p).addScaledVector(s.v,s.homing?-.117:s.cpu?-.071:-.056)
@@ -283,7 +282,8 @@ export function effects(scene:T.Scene){
     fx.begin()
     rockets.count=metal.count=0
     drawParticles(dt,game.setup.stage)
-    drawShots(game,muzzle,muzzles,cockpit)
+    motorLight.intensity=0
+    if(!game.result)drawShots(game,muzzle,muzzles,cockpit)
     if(rockets.count)rockets.instanceMatrix.needsUpdate=true
     if(metal.count)metal.instanceMatrix.needsUpdate=true
     fx.finish()

@@ -76,7 +76,23 @@
 .hp-num{font:700 .96em/1 var(--mono);color:#bdc9d9}
 .hp-num b{color:#fff;font-size:1.157em}
 .target,.direction,.aim-dot,.damage,.ready-call,.warning,.tech,.power,.loadtext{pointer-events:none;position:absolute}
+.finish-shot{position:absolute;inset:0;pointer-events:none;border-block:6dvh solid #02050a;
+  background:radial-gradient(ellipse,transparent 46%,#05071670 110%)}
+@media(prefers-reduced-motion:no-preference){
+  .finish-shot{animation:frame-shot .24s ease-out}
+  @keyframes frame-shot{from{border-block-width:0;background-color:#ffdeb040}to{border-block-width:6dvh;background-color:transparent}}
+}
 .damage{inset:0;background:radial-gradient(ellipse at center,transparent 43%,#ff1531b8 110%)}
+.missile-alert,.missile-alert::before{position:absolute;inset:0;pointer-events:none}
+.missile-alert::before{
+  content:"";
+  background:radial-gradient(ellipse 52% 54%,transparent 60%,#ff334728 84%,#ff253961 104%);
+}
+@media(prefers-reduced-motion:no-preference){
+  .missile-alert:not(.active){transition:opacity .12s linear}
+  .missile-alert.active::before{animation:missile-pulse .65s ease-in-out infinite alternate}
+  @keyframes missile-pulse{from{opacity:.72}to{opacity:1}}
+}
 .target{aspect-ratio:.84;min-width:33px;transform:translate(-50%,-50%);color:#ff5355;filter:drop-shadow(0 1px 2px #290f21c9)}
 .target i{position:absolute;width:27%;aspect-ratio:1;top:0;left:0;border:solid currentColor;border-width:clamp(2px,.42dvh,4px) 0 0 clamp(2px,.42dvh,4px)}
 .target i:nth-child(2){left:auto;right:0;transform:scaleX(-1)}
