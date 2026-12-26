@@ -122,7 +122,6 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
   let cockpit=setup.cockpit
   let cinematic:ReturnType<typeof sortie>|null=sortie(scene,camera,me.root,setup,sky)
   let introAge=0,lesson=0
-  const ignition=setup.launch?.37:1.34, takeOff=setup.launch?2.54:1.62
   const fx=effects(scene)
   const light=new T.PointLight(0xff6091,0,14)
   scene.add(light)
@@ -190,7 +189,7 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
     const horizontal=Math.hypot(enemyPos.x-playerPos.x,enemyPos.z-playerPos.z)
     const incline=Math.atan2(enemyPos.y-playerPos.y,Math.max(3,horizontal))
     me.pose(player,age,power,0,0,false,clamp((.92-launched)*4,0,1),game.locked?incline:0)
-    const launchVelocity=cinematic&&introAge>takeOff?28:0
+    const launchVelocity=cinematic&&introAge>cinematic.takeOff?28:0
     audioFrame(setup.stage,launchVelocity+Math.hypot(player.v.x,player.v.z),game.special,!game.result&&!paused,player.v.y)
     game.foes.forEach(({fighter,warning,slash},i)=>{
       const rig=rivals[i],p=fighter.p
@@ -320,9 +319,7 @@ export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onSta
     if(cinematic){
       const before=introAge
       introAge+=dt
-      if(before<ignition&&introAge>=ignition)sound('charge')
-      if(setup.launch&&before<.82&&introAge>=.82)sound('start')
-      if(before<takeOff&&introAge>=takeOff)sound('burst')
+      for(const [at,cue] of cinematic.cues)if(before<at&&introAge>=at)sound(cue)
       if(introAge>=cinematic.duration){
         cinematic.dispose()
         cinematic=null

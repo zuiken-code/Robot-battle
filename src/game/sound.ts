@@ -10,7 +10,7 @@ const takes = import.meta.glob<string>('../audio/samples/*.mp3', {
 const volumes: Record<Effect,number> = {
   shot:.63, enemy:.54, hit:.42, hurt:.72, block:.42, slash:.73,
   missile:.44, detonate:.56, explode:.94, charge:.57, burst:.84,
-  warn:.3, ready:.36, start:.62, win:.74, lose:.68,
+  warn:.3, ready:.36, signal:.35, signalGo:.43, start:.62, win:.74, lose:.68,
 }
 type Loop = {source:AudioBufferSourceNode; volume:GainNode}
 
@@ -202,7 +202,7 @@ function createMixer(ctx:AudioContext) {
     const elapsed=now-(last.get(cue)??-10)
     if(elapsed<.031 && cue!=='missile')return
     last.set(cue,now)
-    const musical=cue==='win'||cue==='lose'||cue==='ready'||cue==='start'||cue==='warn'
+    const musical=cue==='win'||cue==='lose'||cue==='ready'||cue==='start'||cue==='warn'||cue==='signal'||cue==='signalGo'
     const far=musical?0:Math.min(1,distance/66)
     const pan=ctx.createStereoPanner()
     const source=ctx.createBufferSource()

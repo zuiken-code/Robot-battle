@@ -1,12 +1,12 @@
 import type { Cue } from '../game/match'
 
-export type Effect = Cue | 'win' | 'lose' | 'start'
+export type Effect = Cue | 'win' | 'lose' | 'start' | 'signal' | 'signalGo'
 export const rate = 44100
 const tau = 2 * Math.PI
 const lengths: Record<Effect,number> = {
   shot: 1.05, enemy: .88, hit: .54, hurt: .92, block: .7, slash: .85,
   missile: 1.12, detonate: 1.65, explode: 3.5, charge: .77, burst: 1.46,
-  warn: .38, ready: 1.32, start: 1.25, win: 3.1, lose: 2.7,
+  warn: .38, ready: 1.32, signal: .15, signalGo: .31, start: 1.25, win: 3.1, lose: 2.7,
 }
 
 function noise(seed:number) {
@@ -147,6 +147,13 @@ export function synth(cue:Effect) {
       air(.02,.91,1891,.29,.034)
       air(.091,1.2,436,.29,.049)
       break
+    case 'signal':
+    case 'signalGo': {
+      const hz=cue==='signal'?690:1200
+      coil(0,lengths[cue],hz,hz,.49,.004,1.45)
+      air(0,.028,3400,.12)
+      break
+    }
     case 'warn':
       for(const at of [0,.132]){
         steel(at,906,.38,.093)
