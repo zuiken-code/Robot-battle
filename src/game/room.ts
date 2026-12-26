@@ -15,110 +15,50 @@ const reasons:Record<string,string>={
 }
 const point=(v:number[])=>new Vector3(v[0],v[1],v[2])
 
-export class RoomLink {
-  private ws:WebSocket
-  private pulse:number
-  private lastReply=performance.now()
+export type DuelLink={
+  readonly kind:'friend'|'astra'
+  readonly seat:number
+  readonly count:number
+  readonly rival:Side|undefined
+  loaded():void
+  flush(input:Controls,immediate?:boolean):void
+  update(game:Match,input:Controls):void
+}
+
+// Both duel modes render the same packets, including shots that persist across
+// snapshots and one-shot events that must survive a slow rendering frame.
+export abstract class DuelFeed {
+  abstract readonly seat:number
+  protected frame?:Frame
   private previous?:Frame
-  private frame?:Frame
   private received=0
-  private sent=-Infinity
   private events:WireEvent[]=[]
   private projectiles=new Map<number,Shot>()
   private shotIds=new Set<number>()
-  private lastInput=''
-  private loadedRound=0
-  private closed=false
-  lobby?:Lobby
-  count=-1
-
-  constructor(code:string,pilot:number,stage:number,change:(l:Lobby)=>void,fail:(message:string)=>void){
-    this.ws=new WebSocket(address+'/v1/'+(code?'join/'+code:'create')+'?pilot='+pilot+'&stage='+stage)
-    const lose=(reason:string)=>{
-      if(this.closed)return
-      this.close()
-      fail(reasons[reason]||reasons.failed)
-    }
-    this.ws.onclose=e=>lose(e.reason||'failed')
-    this.ws.onerror=()=>lose('failed')
-    this.pulse=window.setInterval(()=>{
-      // Shader compilation on the first sortie can stall JS before queued pongs run.
-      const loading=this.lobby?.phase==='launch'&&!this.frame
-      if(performance.now()-this.lastReply>(loading?60_000:16_000))return lose('timeout')
-      if(this.ws.readyState===1)this.ws.send('ping')
-    },4500)
-    this.ws.onmessage=e=>{
-      if(this.closed)return
-      this.lastReply=performance.now()
-      if(e.data==='pong')return
-      const m:Message=JSON.parse(e.data)
-      if(m.type==='error')return lose(m.reason)
-      if(m.type==='lobby'){
-        if(m.phase==='launch'&&this.lobby?.round!==m.round){
-          this.frame=this.previous=undefined
-          this.projectiles.clear()
-          this.sent=-Infinity
-          this.lastInput=''
-          this.events=[]
-          this.count=-1
-        }
-        this.lobby=m
-        change(m)
-      }else if(m.type==='count')this.count=m.seconds
-      else if(m.type==='frame'){
-        this.count=0
-        this.previous=this.frame
-        this.frame=m
-        this.received=this.lastReply
-        const seat=this.lobby!.seat
-        this.events.push(...m.sides[seat].events)
-        for(const event of m.sides[1-seat].events){
-          if(['hurt','hit','ready'].includes(event.kind))continue
-          this.events.push(event.kind==='shot'?{...event,kind:'enemy'}:event)
-        }
-        if(this.events.length>100)this.events.splice(0,this.events.length-100)
-      }
-    }
-  }
-  send(data:object){
-    if(this.ws.readyState===1)this.ws.send(JSON.stringify(data))
-  }
-  close(){
-    this.closed=true
-    clearInterval(this.pulse)
-    this.ws.close()
-  }
-  ready(ready:boolean){
-    this.send({type:'ready',ready,round:this.lobby?.round})
-  }
-  loaded(){
-    if(!this.lobby||this.loadedRound===this.lobby.round)return
-    this.loadedRound=this.lobby.round
-    this.send({type:'loaded',round:this.loadedRound})
-  }
-  get seat(){return this.lobby!.seat}
   get rival(){return this.frame?.sides[1-this.seat]}
 
-  // Releases go straight to the server even if WebGL is waiting for the next frame.
-  flush(input:Controls,immediate=true){
-    if(!this.frame||this.frame.result||this.closed||this.ws.readyState!==1||this.ws.bufferedAmount>=8192)return
-    const now=performance.now(),age=now-this.sent
-    const edge=input.tap||input.boostTap||input.missile||input.special||input.reset||input.cycle
-    if(!immediate&&age<48&&!edge)return
-    const rotating=input.turn||input.tilt
-    const data=consumeInput(input)
-    // The Worker retains held keys. Refresh well before its stale-input timeout.
-    if(!edge&&!rotating&&data===this.lastInput&&age<250)return
-    this.sent=now
-    this.lastInput=data
-    this.ws.send(data)
+  protected clearFrames(){
+    this.frame=this.previous=undefined
+    this.projectiles.clear()
+    this.events=[]
   }
 
-  update(game:Match,input:Controls){
+  protected receiveFrame(m:Frame,now:number){
+    this.previous=this.frame
+    this.frame=m
+    this.received=now
+    const seat=this.seat
+    this.events.push(...m.sides[seat].events)
+    for(const event of m.sides[1-seat].events){
+      if(['hurt','hit','ready'].includes(event.kind))continue
+      this.events.push(event.kind==='shot'?{...event,kind:'enemy'}:event)
+    }
+    if(this.events.length>100)this.events.splice(0,this.events.length-100)
+  }
+
+  protected applyFrame(game:Match,now:number){
     const packet=this.frame
     if(!packet)return
-    this.flush(input,false)
-    const now=performance.now()
     // Smooth between snapshots. HP and missile alerts always use the newest frame.
     const t=packet.result?1:clamp((now-this.received)/50+.15,0,1)
     const shotIds=this.shotIds
@@ -158,6 +98,96 @@ export class RoomLink {
     game.time=packet.time
     game.range=game.player.p.distanceTo(game.cpu.p)
     game.result=this.seat===0||packet.result==='draw'||!packet.result?packet.result:packet.result==='win'?'lose':'win'
+  }
+}
+
+export class RoomLink extends DuelFeed implements DuelLink {
+  readonly kind='friend'
+  private ws:WebSocket
+  private pulse:number
+  private lastReply=performance.now()
+  private sent=-Infinity
+  private lastInput=''
+  private loadedRound=0
+  private closed=false
+  lobby?:Lobby
+  count=-1
+
+  constructor(code:string,pilot:number,stage:number,change:(l:Lobby)=>void,fail:(message:string)=>void){
+    super()
+    this.ws=new WebSocket(address+'/v1/'+(code?'join/'+code:'create')+'?pilot='+pilot+'&stage='+stage)
+    const lose=(reason:string)=>{
+      if(this.closed)return
+      this.close()
+      fail(reasons[reason]||reasons.failed)
+    }
+    this.ws.onclose=e=>lose(e.reason||'failed')
+    this.ws.onerror=()=>lose('failed')
+    this.pulse=window.setInterval(()=>{
+      // Shader compilation on the first sortie can stall JS before queued pongs run.
+      const loading=this.lobby?.phase==='launch'&&!this.frame
+      if(performance.now()-this.lastReply>(loading?60_000:16_000))return lose('timeout')
+      if(this.ws.readyState===1)this.ws.send('ping')
+    },4500)
+    this.ws.onmessage=e=>{
+      if(this.closed)return
+      this.lastReply=performance.now()
+      if(e.data==='pong')return
+      const m:Message=JSON.parse(e.data)
+      if(m.type==='error')return lose(m.reason)
+      if(m.type==='lobby'){
+        if(m.phase==='launch'&&this.lobby?.round!==m.round){
+          this.clearFrames()
+          this.sent=-Infinity
+          this.lastInput=''
+          this.count=-1
+        }
+        this.lobby=m
+        change(m)
+      }else if(m.type==='count')this.count=m.seconds
+      else if(m.type==='frame'){
+        this.count=0
+        this.receiveFrame(m,this.lastReply)
+      }
+    }
+  }
+  send(data:object){
+    if(this.ws.readyState===1)this.ws.send(JSON.stringify(data))
+  }
+  close(){
+    this.closed=true
+    clearInterval(this.pulse)
+    this.ws.close()
+  }
+  ready(ready:boolean){
+    this.send({type:'ready',ready,round:this.lobby?.round})
+  }
+  loaded(){
+    if(!this.lobby||this.loadedRound===this.lobby.round)return
+    this.loadedRound=this.lobby.round
+    this.send({type:'loaded',round:this.loadedRound})
+  }
+  get seat(){return this.lobby!.seat}
+
+  // Releases go straight to the server even if WebGL is waiting for the next frame.
+  flush(input:Controls,immediate=true){
+    if(!this.frame||this.frame.result||this.closed||this.ws.readyState!==1||this.ws.bufferedAmount>=8192)return
+    const now=performance.now(),age=now-this.sent
+    const edge=input.tap||input.boostTap||input.missile||input.special||input.reset||input.cycle
+    if(!immediate&&age<48&&!edge)return
+    const rotating=input.turn||input.tilt
+    const data=consumeInput(input)
+    // The Worker retains held keys. Refresh well before its stale-input timeout.
+    if(!edge&&!rotating&&data===this.lastInput&&age<250)return
+    this.sent=now
+    this.lastInput=data
+    this.ws.send(data)
+  }
+
+  update(game:Match,input:Controls){
+    if(!this.frame)return
+    this.flush(input,false)
+    this.applyFrame(game,performance.now())
   }
 }
 

@@ -7,7 +7,7 @@ import { clamp, limit, radius, wrap, flightBounds, type Outcome, type Setup } fr
 import { audioFrame, sound } from './sound'
 import { optics,reflections } from './optics'
 import { missileReload } from './match'
-import type { RoomLink } from './room'
+import type { DuelLink } from './room'
 import { pilots } from './settings'
 import { sortie } from './launch'
 import { finalShot } from './finish'
@@ -111,7 +111,7 @@ export function showcase(canvas:HTMLCanvasElement,index:number){
   }
 }
 
-export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onState:(s:Status)=>void,online?:RoomLink){
+export function battle(canvas:HTMLCanvasElement,setup:Setup,input:Controls,onState:(s:Status)=>void,online?:DuelLink){
   const duel=!!online
   const renderer=createRenderer(canvas,!duel)
   const {scene,updateField,obstacles,sky}=arena(setup.stage,duel)

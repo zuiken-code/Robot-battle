@@ -13,26 +13,28 @@ interface Round {id:number; setup:Setup; link:RoomLink}
 const live='https://robot-battle.zuiken.workers.dev/'
 const digits=(text:string)=>text.normalize('NFKC').replace(/\D/g,'').slice(0,6)
 
-function Lineup({lobby,setup}:{lobby?:Lobby;setup:Setup}){
+export function Lineup({lobby,setup,aiName}:{lobby?:Lobby;setup:Setup;aiName?:string}){
   const player=lobby?.members[lobby.seat].pilot??setup.player
   const other=lobby?.members[1-lobby.seat]
+  const rival=aiName?setup.cpu:other?.pilot??(player+1)%3
   const field=lobby?.stage??setup.stage
   return <section className="lineup">
     <img className="scenery" src={'/fields/'+(field+1)+'.jpg'} alt=""/>
-    {[player,other?.pilot??(player+1)%3].map((id,i)=>{
+    {[player,rival].map((id,i)=>{
       const waiting=lobby&&i===1&&!other
       const member=i?other:lobby?.members[lobby.seat]
       return <div key={i} className={'duelist '+(i?'rival':'ally')+(waiting?' absent':'')}>
         <img src={portrait(id)} alt=""/>
-        {lobby&&<div className="duel-name">
-          <small>{i?'RIVAL':'YOU'}　{waiting?'':roster[id].serial}</small>
+        {(lobby||aiName)&&<div className="duel-name">
+          <small>{i?aiName??'RIVAL':'YOU'}　{waiting?'':roster[id].serial}</small>
           <strong>{waiting?'入室待ち':roster[id].name}</strong>
-          <span className={member?.ready?'confirmed':''}>{member?.ready?'準備完了':waiting?'接続待ち…':'機体選択中'}</span>
+          {aiName?<span>{pilots[id].role}　HP {pilots[id].hp}</span>:
+            <span className={member?.ready?'confirmed':''}>{member?.ready?'準備完了':waiting?'接続待ち…':'機体選択中'}</span>}
         </div>}
       </div>
     })}
     <b className="versus">VS</b>
-    {!lobby&&<div className="duel-title">
+    {!lobby&&!aiName&&<div className="duel-title">
       <small>ONLINE　 /　 1 ON 1</small>
       <h1>フレンド対戦</h1>
       <p>制限時間 {limit}秒　時間切れは残りHPの割合で判定</p>

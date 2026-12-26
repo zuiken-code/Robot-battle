@@ -6,7 +6,7 @@ import { controls, missileReload, dodgeWindow, boostReload, boostKey } from '../
 import { battle, type Status } from '../game/engine'
 import { difficulties, enemies, pilots, stages, type Setup } from '../game/settings'
 import { roster } from '../model/roster'
-import type { RoomLink } from '../game/room'
+import type { DuelLink } from '../game/room'
 import { Guide } from './Sortie'
 
 const axes=['ascend','boostRight','dive','boostLeft'] as const
@@ -25,7 +25,7 @@ function lesson(s:Status){
   return '操作訓練完了　残りの敵を撃破せよ'
 }
 
-interface Props { online?:RoomLink; rematch?:boolean; rivalReady?:boolean; disconnected?:string; setup:Setup;advance:(cockpit:boolean)=>void;home:()=>void;retry:()=>void;mute:boolean;toggle:()=>void }
+interface Props { online?:DuelLink; rematch?:boolean; rivalReady?:boolean; disconnected?:string; setup:Setup;advance:(cockpit:boolean)=>void;home:()=>void;retry:()=>void;mute:boolean;toggle:()=>void }
 type Touch=React.PointerEvent<HTMLElement>
 function capture(e:Touch){
   try{e.currentTarget.setPointerCapture(e.pointerId);return true}
@@ -33,10 +33,10 @@ function capture(e:Touch){
 }
 const clock=(s:number)=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')
 
-function Health({value,max,index,opponent=false}:{value:number;max:number;index:number;opponent?:boolean}){
+function Health({value,max,index,opponent}:{value:number;max:number;index:number;opponent?:string}){
   return <div className={'health '+(opponent||index>=3?'cpu':'pilot')}>
     <div className="vitals">
-      <div className="callsign"><strong>{opponent?'RIVAL':index<3?'YOU':'CPU'}</strong> {roster[index].name}</div>
+      <div className="callsign"><strong>{opponent??(index<3?'YOU':'CPU')}</strong> {roster[index].name}</div>
       <div className="track"><div style={{width:100*value/max+'%'}}/></div>
       <div className="hp-num">HP <b>{value}</b> / {max}</div>
     </div>
@@ -60,6 +60,8 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
   const [notice,msg]=useState('')
   const messageTimer=useRef(0)
   const spec=pilots[setup.player],opponent=enemies[s?.id??setup.cpu]
+  const astra=online?.kind==='astra'
+  const mode=astra?'6.3 ASTRA':'FRIEND BATTLE'
   const mission=missions[setup.stage]
   const next=!online&&s?.outcome==='win'&&setup.stage<missions.length-1
   const incoming=s?.incoming??0
@@ -244,7 +246,7 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
       onPointerMove={look}/>
     {s?.intro&&<div className="intro">
       <div className="intro-copy" style={{opacity:setup.launch?Math.min(1,Math.max(0,(s.progress-.846)*13)):1}}>
-        {online?<><small>FRIEND BATTLE　/　{stages[setup.stage].en}</small>
+        {online?<><small>{mode}　/　{stages[setup.stage].en}</small>
           <h2>{roster[setup.player].name}　VS　{roster[setup.cpu].name}</h2></>:<>
           <small>MISSION 0{setup.stage+1}　/　{mission.en}</small>
           <h2>{mission.title}</h2><p>{mission.order}</p></>}
@@ -260,8 +262,8 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
       <div className="fight-info">
         <button aria-label={online?'対戦メニュー':'一時停止'} onClick={()=>hold(true)}><Icon name="pause"/></button>
         <Health value={s.hp} max={spec.hp} index={setup.player}/>
-        <div className={'clock '+(s.timer<11?'late':'')}>{clock(s.timer)}<small>{online?'ONLINE':<>ST {setup.stage+1}　敵 {s.remaining}/{s.count}</>}</small></div>
-        <Health value={s.enemy} max={s.enemyMax} index={online?s.id:s.id+3} opponent={!!online}/>
+        <div className={'clock '+(s.timer<11?'late':'')}>{clock(s.timer)}<small>{astra?'ASTRA':online?'ONLINE':<>ST {setup.stage+1}　敵 {s.remaining}/{s.count}</>}</small></div>
+        <Health value={s.enemy} max={s.enemyMax} index={online?s.id:s.id+3} opponent={astra?'6.3 Astra':online?'RIVAL':undefined}/>
         <button onClick={toggle} aria-label={mute?'音をオン':'音をオフ'}><Icon name={mute?'mute':'sound'}/></button>
       </div>
       <button className="view-key" aria-label={s.cockpit?'三人称視点に切替':'コックピット視点に切替'} onClick={()=>ref.current?.changeView()}>
@@ -325,19 +327,19 @@ export function Battle({setup,home,retry,mute,toggle,advance,online,rematch,riva
     {!s&&!failed&&<div className="loadtext">戦場を準備中…</div>}
     {failed?<div className="cover"><section className="dialog"><h2>3D画面を初期化できませんでした</h2><p>WebGL 2 が使えるブラウザで開いてください。</p><button className="launch" onClick={home}>出撃設定に戻る</button></section></div>:
       s?.outcome?<div className="cover"><section className="dialog result">
-        <div className="marker">{online?'FRIEND BATTLE　/　'+stages[setup.stage].name:<>MISSION 0{setup.stage+1}　/　{mission.title}</>}</div>
+        <div className="marker">{online?mode+'　/　'+stages[setup.stage].name:<>MISSION 0{setup.stage+1}　/　{mission.title}</>}</div>
         <h2>{s.outcome==='win'?(online||next?'VICTORY':'MISSION CLEAR'):s.outcome==='lose'?'DEFEAT':'DRAW'}</h2>
         <p>{s.timer===0?'時間切れ・残りHPの割合で判定　':''}{online?(s.outcome==='win'?'対戦に勝利しました':s.outcome==='lose'?'対戦に敗れました':'引き分け'):s.outcome==='win'?mission.report:s.outcome==='lose'?'護衛失敗。再出撃してください。':'引き分け'}</p>
         {!disconnected&&(rematch||rivalReady)&&<p>{rematch?'相手の再戦待ち':'相手が再戦を希望しています'}</p>}
         {disconnected&&<p>{disconnected}</p>}
         <div className="score"><span>自機 HP　{Math.round(s.hp/spec.hp*100)}%</span><span>{online?'相手 HP　'+Math.round(s.enemy/s.enemyMax*100)+'%':<>撃破　{s.count-s.remaining} / {s.count}</>}</span><span>{clock(Math.floor(s.elapsed))}</span></div>
-        <div className="dialog-actions"><button onClick={home}>{online?'退室':'出撃設定へ'}</button>{!disconnected&&<button className="launch" onClick={()=>next?advance(s.cockpit):retry()}>{rematch?'再戦を取り消す':next?'次のステージへ':'再戦'} <Icon name="right"/></button>}</div>
+        <div className="dialog-actions"><button onClick={home}>{astra?'機体選択へ':online?'退室':'出撃設定へ'}</button>{!disconnected&&<button className="launch" onClick={()=>next?advance(s.cockpit):retry()}>{rematch?'再戦を取り消す':next?'次のステージへ':'再戦'} <Icon name="right"/></button>}</div>
       </section></div>:
       finished?null:portraitMode?<div className="cover"><section className="dialog"><h2>横向きでプレイ</h2><p>{online?'試合は進行中です。スマホを横向きにしてください。':'スマホを横向きにすると対戦を開始・再開します。'}</p><button className="launch" onClick={home}>出撃設定へ</button></section></div>:
       pause&&online?<div className="cover"><section className="dialog">
-        <div className="marker">ONLINE　/　{stages[setup.stage].name}</div><h2>対戦メニュー</h2>
-        <p>メニューを開いている間も試合は進みます。退室すると対戦を終了します。</p>
-        <div className="dialog-actions"><button onClick={home}>退室する</button><button className="launch" onClick={()=>hold(false)}>対戦に戻る</button></div>
+        <div className="marker">{astra?'6.3 ASTRA':'ONLINE'}　/　{stages[setup.stage].name}</div><h2>対戦メニュー</h2>
+        <p>メニューを開いている間も試合は進みます。{astra?'機体選択に戻ると対戦を終了します。':'退室すると対戦を終了します。'}</p>
+        <div className="dialog-actions"><button onClick={home}>{astra?'機体選択へ':'退室する'}</button><button className="launch" onClick={()=>hold(false)}>対戦に戻る</button></div>
       </section></div>:pause&&<div className="cover"><section className="dialog">
         <div className="marker">PAUSED</div><h2>一時停止</h2>
         <p>{roster[setup.player].name}　/　{stages[setup.stage].name}　/　{difficulties[setup.level].label}</p>

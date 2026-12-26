@@ -45,8 +45,8 @@ export function Guide({onClose}:{onClose:()=>void}){
   </section></div>
 }
 
-type Props={online:()=>void; setup:Setup;choose:(setup:Setup)=>void; start:()=>void; mute:boolean;toggle:()=>void}
-export function Sortie({online,setup,choose,start,mute,toggle}:Props){
+type Props={astra:()=>void; online:()=>void; setup:Setup;choose:(setup:Setup)=>void; start:()=>void; mute:boolean;toggle:()=>void}
+export function Sortie({astra,online,setup,choose,start,mute,toggle}:Props){
   const [help,setHelp]=useState(false)
   const unit=roster[setup.player],skill=pilots[setup.player]
   const mission=missions[setup.stage]
@@ -107,6 +107,12 @@ export function Sortie({online,setup,choose,start,mute,toggle}:Props){
             <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" aria-hidden="true">
               <circle cx="9" cy="8" r="4"/><path d="M2 21v-3q0-4 7-4t7 4v3M16 4a4 4 0 0 1 0 8m2 2q4 1 4 4v3"/>
             </svg>友達と対戦
+          </button>
+          <button className="astra-link" onClick={astra} aria-label="6.3 Astra に挑戦">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+              <path d="M14 0l.4 8.6L22 12l-8.7 2.8L10 24l-.6-9L2 12l8.6-3.1Z"/>
+              <path d="M1 3l6.6 5.6-2.7 1zm22 18-6.8-5.6 2.8-1z"/>
+            </svg>Astraに挑戦
           </button>
           <button className="launch" onClick={start}>出撃する <Icon name="right"/></button>
         </div>
