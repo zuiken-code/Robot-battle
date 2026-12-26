@@ -5,14 +5,13 @@
   background:#151a24;
   font-synthesis:none;
   --orange:#ff5c27;
-  --dark:#161c26;
   --mono:Consolas, "SFMono-Regular", monospace;
 }
-body,h1,figure{margin:0}
+body,h1{margin:0}
 button{border:0;background:none;color:inherit;padding:0;cursor:pointer;font:inherit;touch-action:manipulation}
 button:focus-visible{outline:3px solid #388dfc;outline-offset:3px}
 button,svg{display:flex;align-items:center;justify-content:center}
 button,img{user-select:none;-webkit-tap-highlight-color:transparent}
-body{overscroll-behavior:none}
+body{overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #root{height:100vh;height:100dvh}
 @media (prefers-reduced-motion:no-preference){button{transition:background-color .16s,color .16s,border-color .16s}}

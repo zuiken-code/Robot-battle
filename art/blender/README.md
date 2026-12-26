@@ -20,7 +20,7 @@ $blender = 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 npm run build
 ```
 
-`src/model/pilots.ts` が GLB の同じ関節の装甲をまとめ、`src/game/rig.ts` が飛行、射撃、必殺技の姿勢を制御します。選択画面のサムネイルは `public/portraits/1.png` から `3.png`、機体ビューアの比較用画像は `public/reference/` にあります。戦艦の発進シーケンスは `src/game/launch.ts` にあります。
+`src/model/pilots.ts` が GLB の同じ関節の装甲をまとめ、`src/game/rig.ts` が飛行、射撃、必殺技の姿勢を制御します。選択画面のサムネイルは `public/portraits/1.png` から `3.png` にあります。戦艦の発進シーケンスは `src/game/launch.ts` にあります。
 
 ## 3機の初期形状を再生成する場合のみ
 

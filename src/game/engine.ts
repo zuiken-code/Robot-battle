@@ -72,7 +72,7 @@ export function showcase(canvas:HTMLCanvasElement,index:number){
   const initial=[.503,.549,.541][index]
   let yaw=initial
   // Fit the actual silhouette, including the muzzle and the nearer foot.
-  // The hangar pose is static so world-space samples need collecting only once.
+  // The selection pose is static so world-space samples need collecting only once.
   rig.root.updateMatrixWorld(true)
   const points:number[]=[]
   const v=new T.Vector3()

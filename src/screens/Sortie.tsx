@@ -45,8 +45,8 @@ export function Guide({onClose}:{onClose:()=>void}){
   </section></div>
 }
 
-type Props={online:()=>void; setup:Setup;choose:(setup:Setup)=>void; start:()=>void; hangar:()=>void; mute:boolean;toggle:()=>void}
-export function Sortie({online,setup,choose,start,hangar,mute,toggle}:Props){
+type Props={online:()=>void; setup:Setup;choose:(setup:Setup)=>void; start:()=>void; mute:boolean;toggle:()=>void}
+export function Sortie({online,setup,choose,start,mute,toggle}:Props){
   const [help,setHelp]=useState(false)
   const unit=roster[setup.player],skill=pilots[setup.player]
   const mission=missions[setup.stage]
@@ -58,10 +58,9 @@ export function Sortie({online,setup,choose,start,hangar,mute,toggle}:Props){
       </div>
       <span className="mode">STORY  /  0{setup.stage+1}</span>
       <div className="utilities">
-        <button onClick={hangar}><Icon name="cube"/>機体ビューア</button>
         <button onClick={()=>setHelp(true)}><Icon name="help"/>操作方法</button>
         <button onClick={toggle} aria-label={mute?'音をオン':'音をオフ'}><Icon name={mute?'mute':'sound'}/></button>
-        {document.fullscreenEnabled&&<button aria-label="全画面切替" onClick={()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}><Icon name="expand"/></button>}
+        {document.fullscreenEnabled&&<button className="fullscreen" aria-label="全画面切替" onClick={()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}><Icon name="expand"/></button>}
       </div>
     </div>
     <div className="sortie-body">
@@ -85,7 +84,8 @@ export function Sortie({online,setup,choose,start,hangar,mute,toggle}:Props){
           </div>
         </div>
         <div className="row row-stage">
-          <div className="row-name"><strong>ストーリー</strong><span>{mission.objective}</span></div>
+          <div className="row-name"><strong>ストーリー</strong><span className="objective">{mission.objective}</span>
+            <b className="compact-title">0{setup.stage+1}　{mission.title}</b></div>
           <div role="group" aria-label="ステージ" className="choices">
             {missions.map((m,i)=><button key={m.en} title={m.order} aria-label={'ステージ'+(i+1)+' '+m.title}
               aria-pressed={setup.stage===i} onClick={()=>choose(missionSetup(setup,i))}>
@@ -95,20 +95,11 @@ export function Sortie({online,setup,choose,start,hangar,mute,toggle}:Props){
           </div>
         </div>
         <div className="brief"><b>0{setup.stage+1}　{mission.title}</b><p>{mission.order}</p></div>
-        <div className="config">
-          <div className="row row-launch">
-            <div className="row-name"><strong>出撃</strong></div>
-            <div role="group" aria-label="出撃演出" className="choices">
-              {([0,1] as const).map(i=><button key={i} aria-pressed={setup.launch===i}
-                onClick={()=>choose({...setup,launch:i})}>{i?'戦艦':'発進台'}</button>)}
-            </div>
-          </div>
-          <div className="row row-view">
-            <div className="row-name"><strong>視点</strong></div>
-            <div role="group" aria-label="視点" className="choices">
-              {[false,true].map((v,i)=><button key={i} aria-pressed={setup.cockpit===v}
-                onClick={()=>choose({...setup,cockpit:v})}>{v?'操縦席':'三人称'}</button>)}
-            </div>
+        <div className="row-view">
+          <div className="row-name"><strong>視点</strong></div>
+          <div role="group" aria-label="視点" className="choices">
+            {[false,true].map((v,i)=><button key={i} aria-pressed={setup.cockpit===v}
+              onClick={()=>choose({...setup,cockpit:v})}>{v?'操縦席':'三人称'}</button>)}
           </div>
         </div>
         <div className="sortie-buttons">

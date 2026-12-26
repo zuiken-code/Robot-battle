@@ -31,14 +31,3 @@ export function buildUnit(unit:Unit){
   root.scale.set(.974,1.055,1)
   return root
 }
-
-export function disposeUnit(group:T.Group){
-  const materials=new Set<T.MeshStandardMaterial>()
-  group.traverse(part=>{
-    if(part instanceof T.Mesh){
-      part.geometry.dispose()
-      materials.add(part.material)
-    }
-  })
-  materials.forEach(material=>{material.map?.dispose();material.dispose()})
-}

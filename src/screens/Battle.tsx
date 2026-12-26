@@ -4,7 +4,7 @@ import { Cockpit } from '../components/Cockpit'
 import { missions } from '../game/story'
 import { controls, missileReload, dodgeWindow, boostReload, boostKey } from '../game/match'
 import { battle, type Status } from '../game/engine'
-import { difficulties, enemies, pilots, portrait, stages, type Setup } from '../game/settings'
+import { difficulties, enemies, pilots, stages, type Setup } from '../game/settings'
 import { roster } from '../model/roster'
 import type { RoomLink } from '../game/room'
 import { Guide } from './Sortie'
@@ -35,7 +35,6 @@ const clock=(s:number)=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60
 
 function Health({value,max,index,opponent=false}:{value:number;max:number;index:number;opponent?:boolean}){
   return <div className={'health '+(opponent||index>=3?'cpu':'pilot')}>
-    <div className="avatar"><img src={portrait(index)} alt=""/></div>
     <div className="vitals">
       <div className="callsign"><strong>{opponent?'RIVAL':index<3?'YOU':'CPU'}</strong> {roster[index].name}</div>
       <div className="track"><div style={{width:100*value/max+'%'}}/></div>

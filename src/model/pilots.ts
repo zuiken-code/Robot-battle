@@ -69,7 +69,7 @@ export function pilotModel(id:string){
   const source=sources.get(id)
   if(!source)throw new Error('Model not ready: '+id)
   const body=source.clone()
-  // The hangar and battlefield dispose their own GPU resources independently.
+  // The sortie screen and battlefield dispose their own GPU resources independently.
   body.traverse(o=>{
     if(o instanceof T.Mesh){
       o.geometry=o.geometry.clone()

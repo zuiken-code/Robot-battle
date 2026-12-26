@@ -78,7 +78,6 @@
   .room-entry button,.room-entry input{min-height:35px}
   .room-options{gap:1.35dvh}
   .room-options .row{gap:3px}
-  .room-options .row-stage span{padding-bottom:4px}
 }
 @media(orientation:portrait){
   .online .sortie-body{grid-template-rows:40% 60%;min-height:650px}
@@ -92,7 +91,10 @@
 }
 @media(max-height:290px) and (orientation:landscape){
   .sortie.online{overflow:auto}
-  .online .sortie-body{min-height:255px}
+  .online .sortie-body{min-height:calc(201px + max(7px,env(safe-area-inset-bottom)))}
+  .room-entry,.room-entry form{gap:3px}
+  .room-options{grid-template-rows:minmax(0,1.4fr) minmax(0,1fr) 29px auto 33px;gap:3px}
+  .room-options .row{gap:2px}
 }
 @media(min-aspect-ratio:23/10){
   .duelist img{object-fit:contain;top:0;height:100%}
